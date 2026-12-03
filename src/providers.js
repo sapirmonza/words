@@ -66,7 +66,8 @@ function mapError(err, key) {
 
 /** בדיקת מפתח לפני שמירה: מחזיר את שם המודל שייבחר, או זורק AiError */
 export async function validateKey(key) {
-  if (!/^[A-Za-z0-9_\-]{20,200}$/.test(key)) throw new AiError('המפתח לא נראה כמו מפתח Gemini', { badKey: true });
+  // פורמט ישן: AIza...   |   פורמט חדש: AQ.xxxx (עם נקודה)
+  if (!/^[A-Za-z0-9_.\-]{20,300}$/.test(key)) throw new AiError('המפתח לא נראה כמו מפתח Gemini', { badKey: true });
   const client = await getClient(key);
   try {
     const models = await listFlashModels(client);
