@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="110" fill="#312e81"/>
+  <circle cx="256" cy="256" r="170" fill="#4f46e5"/>
+  <path d="M256 120l38 92 99 8-75 65 23 97-85-52-85 52 23-97-75-65 99-8z" fill="#fbbf24"/>
+  <text x="256" y="470" font-family="Arial, sans-serif" font-size="64" font-weight="bold" fill="#e0e7ff" text-anchor="middle">אבג</text>
+</svg>

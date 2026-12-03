@@ -1,0 +1,27 @@
+{
+  "name": "aluf-haktiv",
+  "version": "1.0.0",
+  "description": "אלוף הכתיב! – משחק תרגול כתיב ופסקאות לילדים, עם מאגר מילים דינמי ובדיקת AI",
+  "private": true,
+  "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test:spell": "node scripts/test-spell.js",
+    "make-icons": "node scripts/make-icons.js",
+    "mock:ai": "node scripts/mock-ai.js"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@google/genai": "^3.7.0",
+    "dictionary-he": "^2.0.0",
+    "express": "^5.3.0",
+    "google-auth-library": "^11.3.4",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  }
+}

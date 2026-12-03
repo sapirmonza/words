@@ -1,0 +1,1864 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>אלוף הכתיב! 🏆</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <meta name="theme-color" content="#312e81">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="אלוף הכתיב">
+    <style>
+        /* =========================================================
+           עיצוב מותאם מובייל מלא (RTL) ללא תלות בספריות חיצוניות
+           ========================================================= */
+        :root {
+            --bg-gradient: linear-gradient(160deg, #1e1b4b 0%, #312e81 48%, #1e1b4b 100%);
+            --card-bg: #ffffff;
+            --text-main: #0f172a;
+            --text-muted: #475569;
+            --primary: #4f46e5;
+            --primary-dark: #3730a3;
+            --accent: #f59e0b;
+            --accent-dark: #b45309;
+            --success: #10b981;
+            --success-dark: #047857;
+            --danger: #f43f5e;
+            --danger-dark: #be123c;
+            --radius-lg: 22px;
+            --radius-md: 16px;
+            --radius-sm: 12px;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            width: 100%;
+            min-height: 100vh;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg-gradient);
+            color: var(--text-main);
+            direction: rtl;
+            overflow-x: hidden;
+            line-height: 1.45;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 12px 12px 32px;
+        }
+
+        .app-shell {
+            width: 100%;
+            max-width: 480px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        button, input, textarea {
+            font-family: inherit;
+        }
+
+        button {
+            cursor: pointer;
+            border: none;
+            outline: none;
+            transition: transform 0.1s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        button:active:not(:disabled) {
+            transform: translateY(2px);
+        }
+
+        button:disabled {
+            cursor: default;
+        }
+
+        /* אנימציות */
+        @keyframes popIn {
+            0% { transform: scale(0.92); opacity: 0; }
+            70% { transform: scale(1.03); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        @keyframes shakeX {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-7px); }
+            40% { transform: translateX(7px); }
+            60% { transform: translateX(-5px); }
+            80% { transform: translateX(5px); }
+        }
+
+        .anim-pop { animation: popIn 0.28s ease-out forwards; }
+        .anim-shake { animation: shakeX 0.35s ease-in-out; }
+
+        /* קנבס קונפטי */
+        #confetti-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1500;
+        }
+
+        /* התראת טוסט צפה */
+        .toast-banner {
+            position: fixed;
+            top: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1600;
+            background: #0f172a;
+            color: #ffffff;
+            border: 2px solid #fbbf24;
+            border-radius: 999px;
+            padding: 9px 18px;
+            font-size: 0.9rem;
+            font-weight: 800;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+            max-width: 92vw;
+            text-align: center;
+            pointer-events: none;
+        }
+
+        /* ================= בר עליון וכותרת ================= */
+        .top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.13);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: var(--radius-md);
+            padding: 10px 14px;
+            color: #ffffff;
+        }
+
+        .stars-pill {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .stars-icon { font-size: 1.5rem; line-height: 1; }
+        .stars-label { font-size: 0.72rem; color: #c7d2fe; display: block; }
+        .stars-value { font-size: 1.18rem; font-weight: 900; color: #fde047; line-height: 1.1; }
+
+        .bank-badge {
+            background: rgba(255, 255, 255, 0.16);
+            color: #e0e7ff;
+            font-size: 0.78rem;
+            font-weight: 800;
+            padding: 6px 10px;
+            border-radius: 10px;
+        }
+
+        .icon-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.18);
+            color: #ffffff;
+            font-size: 1.2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .hero-header {
+            text-align: center;
+            padding: 2px 0;
+        }
+
+        .hero-title {
+            font-size: 2rem;
+            font-weight: 900;
+            color: #ffffff;
+            letter-spacing: -0.02em;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+        }
+
+        .hero-subtitle {
+            font-size: 0.88rem;
+            color: #c7d2fe;
+            font-weight: 600;
+            margin-top: 2px;
+        }
+
+        /* ================= מתג בחירת רמת קושי ================= */
+        .difficulty-switch {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            background: rgba(15, 23, 42, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: var(--radius-md);
+            padding: 6px;
+        }
+
+        .diff-btn {
+            border-radius: 12px;
+            padding: 10px 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            background: transparent;
+            color: #c7d2fe;
+        }
+
+        .diff-btn .diff-main { font-size: 0.9rem; font-weight: 900; }
+        .diff-btn .diff-sub { font-size: 0.72rem; font-weight: 700; opacity: 0.9; }
+
+        .diff-btn.active-easy {
+            background: #ffffff;
+            color: #1e1b4b;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+        }
+
+        .diff-btn.active-hard {
+            background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%);
+            color: #1e1b4b;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+        }
+
+        /* ================= כרטיס "התיקון שלי" ================= */
+        .corrections-card {
+            background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+            border: 2px solid #f59e0b;
+            border-radius: 18px;
+            padding: 13px 14px;
+            box-shadow: 0 4px 0 #b45309;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .corrections-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .corrections-title {
+            font-size: 1.02rem;
+            font-weight: 900;
+            color: #78350f;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .corrections-count-badge {
+            background: #e11d48;
+            color: #ffffff;
+            font-size: 0.76rem;
+            font-weight: 900;
+            padding: 2px 10px;
+            border-radius: 999px;
+        }
+
+        .corrections-count-badge.zero {
+            background: #64748b;
+        }
+
+        .corrections-meta {
+            font-size: 0.77rem;
+            color: #92400e;
+            font-weight: 700;
+        }
+
+        .corrections-btn-row {
+            display: grid;
+            grid-template-columns: 1.2fr 0.8fr 1.3fr;
+            gap: 6px;
+        }
+
+        .btn-corr-practice {
+            background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+            color: #ffffff;
+            font-size: 0.82rem;
+            font-weight: 900;
+            padding: 9px 6px;
+            border-radius: 11px;
+            box-shadow: 0 3px 0 #9a3412;
+        }
+
+        .btn-corr-list {
+            background: #ffffff;
+            color: #78350f;
+            border: 1px solid #f59e0b;
+            font-size: 0.8rem;
+            font-weight: 800;
+            padding: 9px 6px;
+            border-radius: 11px;
+        }
+
+        .btn-corr-add {
+            background: #fef08a;
+            color: #713f12;
+            border: 1px solid #eab308;
+            font-size: 0.78rem;
+            font-weight: 900;
+            padding: 9px 6px;
+            border-radius: 11px;
+        }
+
+        /* ================= כותרות אזורים במסך הבית ================= */
+        .section-heading {
+            color: #e0e7ff;
+            font-size: 0.88rem;
+            font-weight: 900;
+            padding: 2px 4px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        /* ================= רשת 5 קטגוריות המילים + מיקס ================= */
+        .categories-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .cat-card {
+            background: #ffffff;
+            border-radius: 18px;
+            padding: 13px 12px;
+            box-shadow: 0 4px 0 #cbd5e1;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: flex-start;
+            text-align: right;
+            min-height: 114px;
+            gap: 6px;
+        }
+
+        .cat-card:hover { background: #f8fafc; }
+
+        .cat-card-top {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .cat-letters-badge {
+            font-size: 1rem;
+            font-weight: 900;
+            padding: 5px 10px;
+            border-radius: 11px;
+        }
+
+        .badge-ahe { background: #e0f2fe; color: #0369a1; }
+        .badge-kh  { background: #d1fae5; color: #047857; }
+        .badge-qk  { background: #f3e8ff; color: #7e22ce; }
+        .badge-bv  { background: #ffe4e6; color: #be123c; }
+        .badge-tt  { background: #fef3c7; color: #b45309; }
+
+        .cat-count {
+            font-size: 0.72rem;
+            font-weight: 800;
+            color: #64748b;
+            background: #f1f5f9;
+            padding: 3px 7px;
+            border-radius: 8px;
+        }
+
+        .cat-title {
+            font-size: 0.94rem;
+            font-weight: 900;
+            color: #0f172a;
+            line-height: 1.2;
+        }
+
+        .cat-examples {
+            font-size: 0.74rem;
+            color: #64748b;
+            font-weight: 600;
+        }
+
+        .cat-card-mix {
+            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+            color: #ffffff;
+            box-shadow: 0 4px 0 #312e81;
+        }
+
+        .cat-card-mix .cat-letters-badge {
+            background: rgba(255, 255, 255, 0.22);
+            color: #ffffff;
+        }
+
+        .cat-card-mix .cat-count {
+            background: rgba(255, 255, 255, 0.2);
+            color: #ffffff;
+        }
+
+        .cat-card-mix .cat-title { color: #ffffff; }
+        .cat-card-mix .cat-examples { color: #e0e7ff; }
+
+        /* ================= אזור אימון פסקאות ================= */
+        .paragraph-modes-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .para-mode-card {
+            border-radius: 18px;
+            padding: 14px 12px;
+            text-align: right;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 8px;
+            min-height: 122px;
+            color: #ffffff;
+        }
+
+        .para-detective-card {
+            background: linear-gradient(145deg, #0d9488 0%, #0f766e 100%);
+            box-shadow: 0 4px 0 #115e59;
+        }
+
+        .para-writer-card {
+            background: linear-gradient(145deg, #2563eb 0%, #1d4ed8 100%);
+            box-shadow: 0 4px 0 #1e3a8a;
+        }
+
+        .para-icon-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: rgba(255, 255, 255, 0.2);
+            padding: 4px 10px;
+            border-radius: 10px;
+            font-size: 0.78rem;
+            font-weight: 900;
+            width: fit-content;
+        }
+
+        .para-card-title {
+            font-size: 0.98rem;
+            font-weight: 900;
+            line-height: 1.25;
+        }
+
+        .para-card-desc {
+            font-size: 0.75rem;
+            opacity: 0.92;
+            font-weight: 600;
+            line-height: 1.3;
+        }
+
+        /* ================= סרגל עליון במסכי תרגול ================= */
+        .game-top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.13);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 16px;
+            padding: 8px 12px;
+            color: #ffffff;
+        }
+
+        .btn-home {
+            background: rgba(255, 255, 255, 0.2);
+            color: #ffffff;
+            font-size: 0.85rem;
+            font-weight: 800;
+            padding: 7px 12px;
+            border-radius: 12px;
+            white-space: nowrap;
+        }
+
+        .progress-pill {
+            background: #ffffff;
+            color: #1e1b4b;
+            font-size: 0.82rem;
+            font-weight: 900;
+            padding: 5px 12px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+
+        .game-stars-pill {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-weight: 900;
+            font-size: 0.95rem;
+            color: #fde047;
+        }
+
+        .game-sub-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 4px;
+            color: #e0e7ff;
+            font-size: 0.8rem;
+            font-weight: 800;
+        }
+
+        .progress-track {
+            width: 100%;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.18);
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 10%;
+            background: linear-gradient(90deg, #34d399, #fbbf24);
+            border-radius: 999px;
+            transition: width 0.3s ease;
+        }
+
+        /* ================= כרטיס שאלת מילה ================= */
+        .question-card {
+            background: #ffffff;
+            border-radius: 24px;
+            padding: 20px 16px;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            gap: 14px;
+        }
+
+        .mode-tag-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .mode-tag {
+            background: #eef2ff;
+            color: #3730a3;
+            font-size: 0.8rem;
+            font-weight: 800;
+            padding: 5px 12px;
+            border-radius: 999px;
+        }
+
+        .mode-tag.corrections-tag { background: #ffedd5; color: #9a3412; }
+        .mode-tag.hard-tag { background: #fef3c7; color: #92400e; }
+
+        .tts-btn {
+            background: #0284c7;
+            color: #ffffff;
+            font-size: 0.84rem;
+            font-weight: 900;
+            padding: 7px 14px;
+            border-radius: 999px;
+            box-shadow: 0 3px 0 #0369a1;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .context-sentence {
+            font-size: 1.18rem;
+            font-weight: 700;
+            color: #1e293b;
+            line-height: 1.55;
+            padding: 0 4px;
+        }
+
+        .word-slots-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            font-size: 2.45rem;
+            font-weight: 900;
+            color: #0f172a;
+            direction: rtl;
+            flex-wrap: wrap;
+            padding: 4px 0;
+        }
+
+        .missing-slot {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 50px;
+            height: 58px;
+            border: 3px dashed #4f46e5;
+            background: #eef2ff;
+            color: #4f46e5;
+            border-radius: 14px;
+            margin: 0 3px;
+        }
+
+        .missing-slot.solved {
+            border: 3px solid #10b981;
+            background: #d1fae5;
+            color: #047857;
+        }
+
+        .hard-length-hint {
+            font-size: 1.3rem;
+            font-weight: 900;
+            letter-spacing: 0.18em;
+            color: #6366f1;
+            background: #f8fafc;
+            border: 1px dashed #cbd5e1;
+            padding: 6px 16px;
+            border-radius: 12px;
+        }
+
+        .hard-input-wrap {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .hard-word-input {
+            width: 100%;
+            font-size: 1.55rem;
+            font-weight: 900;
+            text-align: center;
+            direction: rtl;
+            color: #1e1b4b;
+            background: #f1f5f9;
+            border: 3px solid #6366f1;
+            border-radius: 16px;
+            padding: 12px 14px;
+            outline: none;
+        }
+
+        .hard-word-input:focus {
+            background: #ffffff;
+            border-color: #4338ca;
+        }
+
+        .hard-word-input.input-correct {
+            background: #d1fae5;
+            border-color: #10b981;
+            color: #065f46;
+        }
+
+        .hard-word-input.input-wrong {
+            background: #ffe4e6;
+            border-color: #f43f5e;
+            color: #9f1239;
+        }
+
+        .typed-diff-box {
+            background: #fff1f2;
+            border: 1px solid #fecdd3;
+            color: #be123c;
+            border-radius: 12px;
+            padding: 8px 12px;
+            font-size: 0.9rem;
+            font-weight: 800;
+        }
+
+        .status-badge {
+            font-size: 0.82rem;
+            font-weight: 900;
+            padding: 5px 14px;
+            border-radius: 999px;
+        }
+
+        .status-badge.success { background: #d1fae5; color: #065f46; border: 1px solid #6ee7b7; }
+        .status-badge.warning { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
+
+        .answer-controls { width: 100%; }
+
+        .easy-options-row {
+            display: flex;
+            align-items: stretch;
+            justify-content: center;
+            gap: 12px;
+            width: 100%;
+        }
+
+        .letter-choice-btn {
+            flex: 1;
+            min-height: 66px;
+            background: #ffffff;
+            color: #1e1b4b;
+            font-size: 1.95rem;
+            font-weight: 900;
+            border-radius: 18px;
+            box-shadow: 0 5px 0 #cbd5e1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .letter-choice-btn.btn-correct { background: #10b981; color: #ffffff; box-shadow: 0 5px 0 #047857; }
+        .letter-choice-btn.btn-wrong { background: #f43f5e; color: #ffffff; box-shadow: 0 5px 0 #be123c; }
+        .letter-choice-btn.dimmed { opacity: 0.45; }
+
+        .btn-submit-hard {
+            width: 100%;
+            min-height: 56px;
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: #ffffff;
+            font-size: 1.2rem;
+            font-weight: 900;
+            border-radius: 18px;
+            box-shadow: 0 5px 0 #047857;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        /* תיבת משוב וטיפ למידה */
+        .feedback-panel {
+            width: 100%;
+            border-radius: 18px;
+            padding: 14px 16px;
+            text-align: right;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .feedback-panel.wrong-panel {
+            background: #fffbeb;
+            border: 2px solid #f59e0b;
+            color: #78350f;
+        }
+
+        .feedback-heading { font-size: 1.05rem; font-weight: 900; }
+
+        .feedback-heading .correct-highlight {
+            color: #047857;
+            background: #d1fae5;
+            padding: 2px 8px;
+            border-radius: 8px;
+        }
+
+        .feedback-tip-text { font-size: 0.9rem; font-weight: 600; line-height: 1.45; color: #451a03; }
+
+        .btn-next-step {
+            width: 100%;
+            background: #4f46e5;
+            color: #ffffff;
+            font-size: 1.02rem;
+            font-weight: 900;
+            padding: 12px;
+            border-radius: 14px;
+            box-shadow: 0 4px 0 #312e81;
+        }
+
+        /* ================= מסך 3: בלש פסקאות ================= */
+        .detective-card {
+            background: #ffffff;
+            border-radius: 24px;
+            padding: 18px 16px;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .detective-header-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .detective-story-title {
+            font-size: 1.12rem;
+            font-weight: 900;
+            color: #0f766e;
+        }
+
+        .detective-counter-pill {
+            background: #ccfbf1;
+            color: #0f766e;
+            font-size: 0.82rem;
+            font-weight: 900;
+            padding: 5px 12px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+
+        .detective-instruction {
+            background: #f0fdfa;
+            border: 1px solid #99f6e4;
+            color: #115e59;
+            font-size: 0.84rem;
+            font-weight: 700;
+            padding: 8px 12px;
+            border-radius: 12px;
+        }
+
+        .paragraph-text-box {
+            background: #f8fafc;
+            border: 2px solid #e2e8f0;
+            border-radius: 18px;
+            padding: 16px 14px;
+            font-size: 1.16rem;
+            line-height: 2.05;
+            color: #0f172a;
+            font-weight: 700;
+            text-align: right;
+        }
+
+        .story-word-btn {
+            display: inline-block;
+            background: transparent;
+            color: #0f172a;
+            font-size: inherit;
+            font-weight: 700;
+            padding: 2px 5px;
+            margin: 1px 1px;
+            border-radius: 8px;
+            border-bottom: 2px dashed #cbd5e1;
+        }
+
+        .story-word-btn:hover:not(:disabled) {
+            background: #e0f2fe;
+            border-bottom-color: #0284c7;
+        }
+
+        .story-word-btn.selected-wrong {
+            background: #fef3c7;
+            border: 2px solid #f59e0b;
+            color: #92400e;
+        }
+
+        .story-word-btn.fixed-word {
+            background: #d1fae5;
+            border: 2px solid #10b981;
+            color: #065f46;
+            font-weight: 900;
+            text-decoration: none;
+        }
+
+        .detective-fix-box {
+            background: #fffbeb;
+            border: 2px solid #f59e0b;
+            border-radius: 16px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .detective-fix-label {
+            font-size: 0.94rem;
+            font-weight: 900;
+            color: #78350f;
+        }
+
+        .detective-fix-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .detective-fix-input {
+            flex: 1;
+            font-size: 1.25rem;
+            font-weight: 900;
+            text-align: center;
+            padding: 10px;
+            border-radius: 12px;
+            border: 2px solid #d97706;
+            background: #ffffff;
+            color: #0f172a;
+            outline: none;
+        }
+
+        .detective-fix-submit {
+            background: #10b981;
+            color: #ffffff;
+            font-size: 1rem;
+            font-weight: 900;
+            padding: 10px 18px;
+            border-radius: 12px;
+            box-shadow: 0 3px 0 #047857;
+        }
+
+        .detective-tip-banner {
+            background: #ecfdf5;
+            border: 1px solid #6ee7b7;
+            color: #065f46;
+            border-radius: 12px;
+            padding: 10px 12px;
+            font-size: 0.88rem;
+            font-weight: 700;
+        }
+
+        .detective-actions-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn-hint-detective {
+            flex: 1;
+            background: #f1f5f9;
+            color: #334155;
+            font-size: 0.88rem;
+            font-weight: 800;
+            padding: 11px;
+            border-radius: 14px;
+        }
+
+        .btn-next-story {
+            flex: 1.5;
+            background: #0d9488;
+            color: #ffffff;
+            font-size: 0.98rem;
+            font-weight: 900;
+            padding: 11px;
+            border-radius: 14px;
+            box-shadow: 0 4px 0 #115e59;
+        }
+
+        /* ================= מסך 4: כתיבת פסקה חופשית ================= */
+        .writer-card {
+            background: #ffffff;
+            border-radius: 24px;
+            padding: 18px 16px;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
+            display: flex;
+            flex-direction: column;
+            gap: 13px;
+        }
+
+        .writer-prompt-box {
+            background: #eff6ff;
+            border: 2px solid #93c5fd;
+            border-radius: 16px;
+            padding: 12px 14px;
+        }
+
+        .writer-prompt-tag {
+            font-size: 0.76rem;
+            font-weight: 900;
+            color: #1d4ed8;
+            margin-bottom: 4px;
+        }
+
+        .writer-prompt-text {
+            font-size: 1.04rem;
+            font-weight: 900;
+            color: #1e3a8a;
+            line-height: 1.4;
+        }
+
+        .target-words-box {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .target-words-label {
+            font-size: 0.82rem;
+            font-weight: 800;
+            color: #475569;
+        }
+
+        .target-chips-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .target-word-chip {
+            background: #f1f5f9;
+            border: 2px solid #cbd5e1;
+            color: #334155;
+            font-size: 0.92rem;
+            font-weight: 900;
+            padding: 6px 12px;
+            border-radius: 12px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: all 0.2s ease;
+        }
+
+        .target-word-chip.matched {
+            background: #d1fae5;
+            border-color: #10b981;
+            color: #065f46;
+        }
+
+        .writer-textarea {
+            width: 100%;
+            min-height: 130px;
+            font-size: 1.12rem;
+            font-weight: 600;
+            line-height: 1.6;
+            color: #0f172a;
+            background: #f8fafc;
+            border: 2px solid #94a3b8;
+            border-radius: 16px;
+            padding: 12px 14px;
+            resize: vertical;
+            outline: none;
+        }
+
+        .writer-textarea:focus {
+            background: #ffffff;
+            border-color: #2563eb;
+        }
+
+        .writer-stats-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.78rem;
+            font-weight: 800;
+            color: #64748b;
+        }
+
+        .writer-report-box {
+            border-radius: 16px;
+            padding: 12px 14px;
+            font-size: 0.9rem;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .writer-report-box.clean {
+            background: #ecfdf5;
+            border: 2px solid #10b981;
+            color: #065f46;
+        }
+
+        .writer-report-box.has-issues {
+            background: #fffbeb;
+            border: 2px solid #f59e0b;
+            color: #78350f;
+        }
+
+        .typo-pill-wrong {
+            background: #ffe4e6;
+            color: #be123c;
+            padding: 1px 6px;
+            border-radius: 6px;
+            font-weight: 900;
+            text-decoration: line-through;
+        }
+
+        .typo-pill-right {
+            background: #d1fae5;
+            color: #047857;
+            padding: 1px 6px;
+            border-radius: 6px;
+            font-weight: 900;
+        }
+
+        .writer-btns-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .btn-check-paragraph {
+            grid-column: 1 / -1;
+            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+            color: #ffffff;
+            font-size: 1.05rem;
+            font-weight: 900;
+            padding: 13px;
+            border-radius: 16px;
+            box-shadow: 0 4px 0 #1e3a8a;
+        }
+
+        .btn-whatsapp-share {
+            background: #16a34a;
+            color: #ffffff;
+            font-size: 0.88rem;
+            font-weight: 900;
+            padding: 11px 8px;
+            border-radius: 14px;
+            box-shadow: 0 3px 0 #15803d;
+        }
+
+        .btn-new-prompt {
+            background: #f1f5f9;
+            color: #1e293b;
+            font-size: 0.88rem;
+            font-weight: 800;
+            padding: 11px 8px;
+            border-radius: 14px;
+        }
+
+        /* ================= מסך סיכום סיבוב ================= */
+        .summary-card {
+            background: #ffffff;
+            border-radius: 24px;
+            padding: 24px 18px;
+            text-align: center;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .summary-trophy { font-size: 3.5rem; line-height: 1; }
+        .summary-title { font-size: 1.6rem; font-weight: 900; color: #1e1b4b; }
+        .summary-subtitle { font-size: 0.94rem; color: #475569; font-weight: 600; }
+
+        .summary-stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .stat-box {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 16px;
+            padding: 12px;
+        }
+
+        .stat-box.stars-box { background: #fffbeb; border-color: #fde68a; }
+        .stat-val { font-size: 1.65rem; font-weight: 900; color: #1e1b4b; }
+        .stat-box.stars-box .stat-val { color: #d97706; }
+        .stat-lbl { font-size: 0.78rem; font-weight: 700; color: #64748b; }
+
+        .summary-mistakes-box {
+            background: #fff1f2;
+            border: 1px solid #fecdd3;
+            border-radius: 16px;
+            padding: 12px;
+            text-align: right;
+        }
+
+        .summary-mistakes-title { font-size: 0.85rem; font-weight: 900; color: #be123c; margin-bottom: 8px; }
+        .chips-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+
+        .word-chip {
+            background: #ffffff;
+            border: 1px solid #fda4af;
+            color: #881337;
+            font-size: 0.85rem;
+            font-weight: 800;
+            padding: 4px 10px;
+            border-radius: 10px;
+        }
+
+        .summary-actions { display: flex; flex-direction: column; gap: 10px; }
+
+        .btn-primary-large {
+            width: 100%;
+            background: #4f46e5;
+            color: #ffffff;
+            font-size: 1.05rem;
+            font-weight: 900;
+            padding: 14px;
+            border-radius: 16px;
+            box-shadow: 0 4px 0 #312e81;
+        }
+
+        .btn-secondary-large {
+            width: 100%;
+            background: #f1f5f9;
+            color: #1e293b;
+            font-size: 0.98rem;
+            font-weight: 800;
+            padding: 12px;
+            border-radius: 16px;
+        }
+
+        /* ================= מודאלים (רשימת תיקונים / הוספה מהמחברת / יציאה) ================= */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.76);
+            z-index: 1200;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 14px;
+        }
+
+        .modal-dialog {
+            width: 100%;
+            max-width: 420px;
+            background: #ffffff;
+            border-radius: 22px;
+            padding: 18px;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.4);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            max-height: 86vh;
+        }
+
+        .modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .modal-title { font-size: 1.12rem; font-weight: 900; color: #0f172a; }
+
+        .modal-close-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            background: #f1f5f9;
+            color: #475569;
+            font-size: 1.1rem;
+            font-weight: 900;
+        }
+
+        .modal-body-scroll {
+            overflow-y: auto;
+            max-height: 50vh;
+            padding: 2px 0;
+        }
+
+        .mistake-list-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 8px 12px;
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            border-radius: 12px;
+            margin-bottom: 6px;
+        }
+
+        .mistake-list-word { font-size: 1rem; font-weight: 900; color: #78350f; }
+        .mistake-list-cat { font-size: 0.74rem; font-weight: 700; color: #92400e; }
+
+        .btn-delete-single {
+            background: #ffe4e6;
+            color: #be123c;
+            font-size: 0.78rem;
+            font-weight: 900;
+            padding: 4px 9px;
+            border-radius: 8px;
+        }
+
+        .modal-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            background: #f1f5f9;
+            padding: 4px;
+            border-radius: 12px;
+        }
+
+        .modal-tab-btn {
+            padding: 8px 6px;
+            border-radius: 9px;
+            font-size: 0.82rem;
+            font-weight: 800;
+            background: transparent;
+            color: #475569;
+        }
+
+        .modal-tab-btn.active {
+            background: #ffffff;
+            color: #1e1b4b;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .form-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin-bottom: 8px;
+        }
+
+        .form-label {
+            font-size: 0.8rem;
+            font-weight: 800;
+            color: #334155;
+        }
+
+        .form-input, .form-textarea {
+            width: 100%;
+            border: 2px solid #cbd5e1;
+            border-radius: 12px;
+            padding: 9px 12px;
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: #0f172a;
+            outline: none;
+        }
+
+        .form-input:focus, .form-textarea:focus {
+            border-color: #4f46e5;
+        }
+
+        .modal-footer-btns { display: flex; gap: 8px; }
+
+        .btn-danger-outline {
+            flex: 1;
+            background: #fff1f2;
+            color: #be123c;
+            border: 1px solid #fecdd3;
+            font-size: 0.86rem;
+            font-weight: 800;
+            padding: 10px;
+            border-radius: 12px;
+        }
+
+        .btn-modal-primary {
+            flex: 2;
+            background: #f97316;
+            color: #ffffff;
+            font-size: 0.94rem;
+            font-weight: 900;
+            padding: 10px;
+            border-radius: 12px;
+            box-shadow: 0 3px 0 #9a3412;
+        }
+
+        @media (max-width: 360px) {
+            .hero-title { font-size: 1.7rem; }
+            .corrections-btn-row { grid-template-columns: 1fr; }
+            .categories-grid, .paragraph-modes-grid { gap: 8px; }
+            .word-slots-row { font-size: 2.1rem; }
+            .missing-slot { width: 44px; height: 52px; }
+        }
+    </style>
+    <link rel="stylesheet" href="extra.css">
+</head>
+<body>
+
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- התראת טוסט צפה -->
+    <div id="toast-banner" class="toast-banner hidden">
+        <span id="toast-content"></span>
+    </div>
+
+    <!-- מסך טעינה -->
+    <div id="loading-overlay" class="loading-overlay">
+        <div class="loading-box">
+            <div class="loading-trophy">🏆</div>
+            <div id="loading-text"><span class="spinner"></span> טוען את מאגר המילים...</div>
+        </div>
+    </div>
+
+    <!-- מסך כניסה -->
+    <div id="login-screen" class="auth-screen hidden">
+        <div class="auth-card anim-pop">
+            <div class="auth-trophy">🏆</div>
+            <h1 class="auth-title">אלוף הכתיב!</h1>
+
+            <div class="auth-section">
+                <div class="auth-label">👧🧒 ילדים: הקלידו את הקוד שההורים נתנו לכם</div>
+                <div class="auth-code-row">
+                    <input id="pair-code-input" class="form-input auth-code-input" type="text" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="123456" onkeydown="if(event.key==='Enter')submitPairCode(document.getElementById('pair-code-btn'))" />
+                    <button id="pair-code-btn" class="btn-modal-primary" onclick="submitPairCode(this)">כניסה ✓</button>
+                </div>
+            </div>
+
+            <div class="auth-divider"><span>או</span></div>
+
+            <div class="auth-section">
+                <div class="auth-label">👨‍👩‍👧 הורים: כניסה עם חשבון Google</div>
+                <div id="google-btn" class="google-btn-wrap"></div>
+                <button id="dev-login-btn" class="btn-secondary-large hidden" onclick="devLogin(this)">🧪 כניסת פיתוח (מקומי בלבד)</button>
+                <div id="google-missing" class="auth-note hidden">התחברות עם Google עוד לא הוגדרה בשרת (GOOGLE_CLIENT_ID).</div>
+            </div>
+            <div id="login-error" class="auth-error hidden"></div>
+        </div>
+    </div>
+
+    <!-- מסך "מי משחק?" (הורה) -->
+    <div id="child-picker" class="auth-screen hidden">
+        <div class="auth-card anim-pop">
+            <h2 class="auth-title" style="font-size:1.5rem;">מי משחק עכשיו? 🎮</h2>
+            <div id="child-picker-list" class="child-picker-list"></div>
+            <div id="add-child-form" class="add-child-form">
+                <div class="auth-label" onclick="this.parentElement.classList.remove('collapsed')">➕ הוספת ילד/ה</div>
+                <input id="new-child-name" class="form-input" type="text" maxlength="30" placeholder="שם" />
+                <div class="gender-row">
+                    <label><input type="radio" name="new-child-gender" value="boy" checked /> בן</label>
+                    <label><input type="radio" name="new-child-gender" value="girl" /> בת</label>
+                </div>
+                <button class="btn-modal-primary" style="width:100%;" onclick="addChildFromPicker(this)">הוספה ✓</button>
+            </div>
+            <div class="auth-links">
+                <a href="/parents">👨‍👩‍👦 אזור הורים</a>
+                <button class="link-btn" onclick="logout()">התנתקות</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- מודאל 1: צפייה ומחיקה ברשימת "התיקון שלי" -->
+    <div id="mistakes-modal" class="modal-backdrop hidden">
+        <div class="modal-dialog anim-pop">
+            <div class="modal-header">
+                <h3 class="modal-title">🎯 המילים שלי לתיקון (<span id="modal-mistakes-count">0</span>)</h3>
+                <button class="modal-close-btn" onclick="closeMistakesModal()" aria-label="סגור">✕</button>
+            </div>
+            <div id="modal-mistakes-body" class="modal-body-scroll"></div>
+            <div class="modal-footer-btns">
+                <button id="modal-clear-btn" class="btn-danger-outline" onclick="clearAllCorrections()">🗑️ נקה הכל</button>
+                <button id="modal-practice-btn" class="btn-modal-primary" onclick="startCorrectionsFromModal()">🎯 תרגל עכשיו</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- מודאל 2: הוספת מילים מהמחברת ל"התיקון שלי" -->
+    <div id="notebook-modal" class="modal-backdrop hidden">
+        <div class="modal-dialog anim-pop">
+            <div class="modal-header">
+                <h3 class="modal-title">➕ הוסף מילים מהמחברת</h3>
+                <button class="modal-close-btn" onclick="closeNotebookModal()" aria-label="סגור">✕</button>
+            </div>
+
+            <div class="modal-tabs">
+                <button id="tab-scan-btn" class="modal-tab-btn" onclick="switchNotebookTab('scan')">📷 צילום דף</button>
+                <button id="tab-batch-btn" class="modal-tab-btn active" onclick="switchNotebookTab('batch')">📋 רשימת מילים</button>
+                <button id="tab-single-btn" class="modal-tab-btn" onclick="switchNotebookTab('single')">✍️ מילה + משפט</button>
+            </div>
+
+            <!-- לשונית הדבקה מהירה של רשימת מילים -->
+            <div id="notebook-batch-panel">
+                <div class="form-field">
+                    <label class="form-label" for="batch-words-input">הדבק או הקלד מילים מהמחברת (מופרדות בפסיק או שורה חדשה):</label>
+                    <textarea id="batch-words-input" class="form-textarea" rows="4" dir="rtl" placeholder="לדוגמה:&#10;מטוס, טיול, עכשיו, מחברת, תמונה"></textarea>
+                </div>
+                <p style="font-size:0.78rem; color:#64748b; font-weight:600; margin-bottom:8px;">
+                    💡 כל מילה נבדקת מול מילון עברי. אם היא קיימת במאגר נשלוף את המשפט והטיפ, ואם לא – נמצא לה משפט לתרגול!
+                </p>
+                <button class="btn-modal-primary" style="width:100%;" onclick="saveBatchNotebookWords(this)">➕ הוסף את כל המילים ל"תיקון שלי"</button>
+            </div>
+
+            <!-- לשונית הוספת מילה בודדת עם הקשר וטיפ -->
+            <div id="notebook-single-panel" class="hidden">
+                <div class="form-field">
+                    <label class="form-label" for="single-word-input">המילה הנכונה (חובה):</label>
+                    <input id="single-word-input" class="form-input" type="text" dir="rtl" placeholder="לדוגמה: תיאטרון" />
+                </div>
+                <div class="form-field">
+                    <label class="form-label" for="single-context-input">משפט לדוגמה (אופציונלי):</label>
+                    <input id="single-context-input" class="form-input" type="text" dir="rtl" placeholder="לדוגמה: הלכנו לראות הצגה ב___." />
+                </div>
+                <div class="form-field">
+                    <label class="form-label" for="single-tip-input">טיפ זיכרון קצר (אופציונלי):</label>
+                    <input id="single-tip-input" class="form-input" type="text" dir="rtl" placeholder="לדוגמה: מתחיל ב-ת' ומסתיים ב-ן'" />
+                </div>
+                <button class="btn-modal-primary" style="width:100%;" onclick="saveSingleNotebookWord(this)">➕ שמור מילה ל"תיקון שלי"</button>
+            </div>
+
+            <!-- לשונית צילום דף מחברת (רק כשיש חיבור ל-AI) -->
+            <div id="notebook-scan-panel" class="hidden">
+                <p style="font-size:0.84rem; color:#475569; font-weight:700; margin-bottom:8px;">
+                    צלמו דף שהילד כתב. ה-AI יקרא את כתב היד, ימצא את המילים שנכתבו עם שגיאות, ותוכלו לבחור אילו להוסיף לתרגול.
+                </p>
+                <label class="btn-modal-primary scan-upload-btn">
+                    📷 צלם / בחר תמונה
+                    <input id="scan-file-input" type="file" accept="image/*" capture="environment" style="display:none" onchange="onScanFileChosen(this)" />
+                </label>
+                <img id="scan-preview" class="scan-preview hidden" alt="תצוגה מקדימה של הדף" />
+                <div id="scan-results" class="scan-results"></div>
+            </div>
+
+            <!-- אישור מילים שהמילון לא מכיר -->
+            <div id="notebook-confirm" class="notebook-confirm hidden"></div>
+        </div>
+    </div>
+
+    <!-- מודאל 3: אישור יציאה למסך הבית -->
+    <div id="exit-modal" class="modal-backdrop hidden">
+        <div class="modal-dialog anim-pop">
+            <div class="modal-header">
+                <h3 class="modal-title">לצאת למסך הבית? 🏠</h3>
+                <button class="modal-close-btn" onclick="closeExitModal()" aria-label="סגור">✕</button>
+            </div>
+            <p style="font-size: 0.92rem; color: #475569; font-weight: 600;">
+                כל הכוכבים שצברת והמילים שנשמרו ב"התיקון שלי" כבר שמורים!
+            </p>
+            <div class="modal-footer-btns">
+                <button class="btn-secondary-large" style="flex:1;" onclick="closeExitModal()">המשך לשחק</button>
+                <button class="btn-danger-outline" style="flex:1;" onclick="confirmExitNow()">חזור לבית</button>
+            </div>
+        </div>
+    </div>
+
+    <main class="app-shell">
+
+        <!-- ==================== מסך 1: מסך הבית ==================== -->
+        <section id="menu-screen" style="display: flex; flex-direction: column; gap: 12px;">
+            <header class="top-bar">
+                <div class="stars-pill">
+                    <span class="stars-icon">⭐</span>
+                    <div>
+                        <span class="stars-label">הכוכבים שלי</span>
+                        <span id="total-stars-display" class="stars-value">0</span>
+                    </div>
+                </div>
+                <button id="profile-badge" class="profile-badge" onclick="openProfileMenu()"><span id="profile-avatar">🦁</span><span id="profile-name"></span></button>
+                <div id="total-bank-badge" class="bank-badge">מאגר 630+ מילים 📚</div>
+                <button id="sound-toggle-menu" class="icon-btn" onclick="toggleSound()" aria-label="הפעל או השתק צליל">🔊</button>
+            </header>
+
+            <div class="hero-header">
+                <h1 class="hero-title">אלוף הכתיב! 🏆</h1>
+                <p id="menu-subtitle" class="hero-subtitle">בחר רמת קושי וקטגוריה להתחלה</p>
+            </div>
+
+            <!-- מתג בחירת רמת קושי -->
+            <div class="difficulty-switch" role="group" aria-label="בחירת רמת קושי">
+                <button id="diff-btn-easy" class="diff-btn active-easy" onclick="setDifficulty('easy')">
+                    <span class="diff-main">🔤 השלמת אות</span>
+                    <span class="diff-sub">רמה קלה (⭐ x1)</span>
+                </button>
+                <button id="diff-btn-hard" class="diff-btn" onclick="setDifficulty('hard')">
+                    <span class="diff-main">✍️ כתיבת כל המילה</span>
+                    <span class="diff-sub">אלופים! (⭐ x2)</span>
+                </button>
+            </div>
+
+            <!-- כרטיס קבוע: 🎯 התיקון שלי (מילים שלא הצלחתי) -->
+            <div class="corrections-card">
+                <div class="corrections-top">
+                    <div>
+                        <div class="corrections-title">
+                            <span>🎯 התיקון שלי</span>
+                            <span id="corrections-badge" class="corrections-count-badge zero">0 מילים</span>
+                        </div>
+                        <div id="seen-progress-text" class="corrections-meta">מילים שלא הצלחת ומילים מהמחברת</div>
+                    </div>
+                </div>
+                <div class="corrections-btn-row">
+                    <button class="btn-corr-practice" onclick="openCorrectionsMode()">תרגל עכשיו ◀</button>
+                    <button class="btn-corr-list" onclick="openMistakesModal()">רשימה (<span id="list-btn-count">0</span>)</button>
+                    <button class="btn-corr-add" onclick="openNotebookModal()">➕ הוסף מילים מהמחברת</button>
+                </div>
+            </div>
+
+            <!-- אזור 1: תרגול מילים לפי משפחות אותיות -->
+            <div class="section-heading">
+                <span>📚 אימון מילים לפי קבוצות בלבול</span>
+                <span id="total-words-label" style="font-size:0.76rem; color:#c7d2fe;"></span>
+            </div>
+
+            <div class="categories-grid">
+                <!-- א / ע / ה -->
+                <button class="cat-card" onclick="startGame('ahe')">
+                    <div class="cat-card-top">
+                        <span class="cat-letters-badge badge-ahe">א / ע / ה</span>
+                        <span id="count-ahe" class="cat-count">125</span>
+                    </div>
+                    <div>
+                        <div class="cat-title">הצלילים הגרוניים</div>
+                        <div class="cat-examples">אבא, עולם, הרבה, עם/אם</div>
+                    </div>
+                </button>
+
+                <!-- כ / ח -->
+                <button class="cat-card" onclick="startGame('kh')">
+                    <div class="cat-card-top">
+                        <span class="cat-letters-badge badge-kh">כ / ח</span>
+                        <span id="count-kh" class="cat-count">120</span>
+                    </div>
+                    <div>
+                        <div class="cat-title">הצליל החיכי</div>
+                        <div class="cat-examples">חבר, אוכל, מלך, חיוך</div>
+                    </div>
+                </button>
+
+                <!-- ק / כּ -->
+                <button class="cat-card" onclick="startGame('qk')">
+                    <div class="cat-card-top">
+                        <span class="cat-letters-badge badge-qk">ק / כּ</span>
+                        <span id="count-qk" class="cat-count">120</span>
+                    </div>
+                    <div>
+                        <div class="cat-title">הצליל הקופי</div>
+                        <div class="cat-examples">כלב, קטן, כדור, קרא/קרה</div>
+                    </div>
+                </button>
+
+                <!-- ב / ו -->
+                <button class="cat-card" onclick="startGame('bv')">
+                    <div class="cat-card-top">
+                        <span class="cat-letters-badge badge-bv">ב / ו</span>
+                        <span id="count-bv" class="cat-count">120</span>
+                    </div>
+                    <div>
+                        <div class="cat-title">צליל V</div>
+                        <div class="cat-examples">טוב, עכשיו, אוויר, מחברת</div>
+                    </div>
+                </button>
+
+                <!-- ת / ט -->
+                <button class="cat-card" onclick="startGame('tt')">
+                    <div class="cat-card-top">
+                        <span class="cat-letters-badge badge-tt">ת / ט</span>
+                        <span id="count-tt" class="cat-count">145</span>
+                    </div>
+                    <div>
+                        <div class="cat-title">אותיות ת' ו-ט'</div>
+                        <div class="cat-examples">טיול, תמונה, טעות, מתנה</div>
+                    </div>
+                </button>
+
+                <!-- מיקס אלופים -->
+                <button class="cat-card cat-card-mix" onclick="startGame('mix')">
+                    <div class="cat-card-top">
+                        <span class="cat-letters-badge">🌟 מיקס</span>
+                        <span id="count-total-mix" class="cat-count">630</span>
+                    </div>
+                    <div>
+                        <div class="cat-title">מיקס אלופים</div>
+                        <div class="cat-examples">שילוב מכל 5 הקטגוריות</div>
+                    </div>
+                </button>
+            </div>
+
+            <!-- אזור 2: אימון פסקאות -->
+            <div class="section-heading" style="margin-top: 2px;">
+                <span>📖 אימון פסקאות (הגהה וכתיבת סיפור)</span>
+            </div>
+
+            <div class="paragraph-modes-grid">
+                <button class="para-mode-card para-detective-card" onclick="startDetectiveMode()">
+                    <span class="para-icon-pill">🕵️ מצב 1 • הגהה</span>
+                    <div>
+                        <div class="para-card-title">בלש פסקאות (עריכת סיפור)</div>
+                        <div class="para-card-desc">מצא ותקן 3–4 שגיאות כתיב שמסתתרות בתוך הסיפור!</div>
+                    </div>
+                </button>
+
+                <button class="para-mode-card para-writer-card" onclick="startWriterMode()">
+                    <span class="para-icon-pill">📝 מצב 2 • יצירה</span>
+                    <div>
+                        <div class="para-card-title">כתיבת פסקה חופשית</div>
+                        <div class="para-card-desc">כתוב סיפור קצר עם בדיקת כתיב חכמה ושלח להורים!</div>
+                    </div>
+                </button>
+            </div>
+
+            <a href="/parents" id="parents-link" class="parents-link">👨‍👩‍👦 אזור הורים – ילדים, מכשירים, Gemini והתקדמות</a>
+        </section>
+
+        <!-- ==================== מסך 2: תרגול מילים (קל + אלופים) ==================== -->
+        <section id="game-screen" class="hidden" style="display: flex; flex-direction: column; gap: 12px;">
+            <header class="game-top-bar">
+                <button class="btn-home" onclick="confirmExit()">🏠 בית</button>
+                <div class="progress-pill">שאלה <span id="question-number">1</span>/<span id="total-questions">10</span></div>
+                <div class="game-stars-pill">
+                    <span>⭐</span>
+                    <span id="game-stars-count">0</span>
+                </div>
+                <button id="sound-toggle-game" class="icon-btn" style="width:36px; height:36px;" onclick="toggleSound()" aria-label="צליל">🔊</button>
+            </header>
+
+            <div class="game-sub-bar">
+                <span id="category-label">הצלילים הגרוניים</span>
+                <span>🔥 רצף: <strong id="streak-count">0</strong></span>
+            </div>
+
+            <div class="progress-track">
+                <div id="progress-bar" class="progress-fill"></div>
+            </div>
+
+            <div id="word-card" class="question-card">
+                <div class="mode-tag-row">
+                    <span id="mode-pill" class="mode-tag">השלם את האות החסרה במשפט:</span>
+                    <button id="tts-btn" class="tts-btn hidden" onclick="speakCurrentWord()">
+                        <span>🔊</span>
+                        <span>השמע מילה</span>
+                    </button>
+                </div>
+
+                <p id="context-sentence" class="context-sentence"></p>
+
+                <!-- מצב קל: הצגת המילה עם משבצת לאות החסרה -->
+                <div id="target-word-container" class="word-slots-row"></div>
+
+                <!-- מצב אלופים: רמז מספר אותיות + שדה הקלדה מלא -->
+                <div id="hard-length-hint" class="hard-length-hint hidden">_ _ _</div>
+
+                <div id="full-word-input-area" class="hard-input-wrap hidden">
+                    <input
+                        id="full-word-input"
+                        class="hard-word-input"
+                        type="text"
+                        dir="rtl"
+                        lang="he"
+                        autocomplete="off"
+                        autocorrect="off"
+                        autocapitalize="off"
+                        spellcheck="false"
+                        placeholder="כתוב כאן את כל המילה..."
+                    />
+                    <div id="user-typed-comparison" class="typed-diff-box hidden"></div>
+                </div>
+
+                <div id="correction-status-pill" class="status-badge hidden"></div>
+
+                <div id="feedback-area" class="feedback-panel wrong-panel hidden">
+                    <div id="feedback-title" class="feedback-heading"></div>
+                    <p id="feedback-tip" class="feedback-tip-text"></p>
+                    <button id="next-btn" class="btn-next-step" onclick="nextQuestion()">הבנתי, ממשיכים! ➔</button>
+                </div>
+            </div>
+
+            <div id="options-container" class="answer-controls"></div>
+        </section>
+
+        <!-- ==================== מסך 3: בלש פסקאות (עריכת סיפור) ==================== -->
+        <section id="detective-screen" class="hidden" style="display: flex; flex-direction: column; gap: 12px;">
+            <header class="game-top-bar">
+                <button class="btn-home" onclick="showMenu()">🏠 בית</button>
+                <div class="progress-pill">סיפור <span id="detective-story-num">1</span></div>
+                <div class="game-stars-pill">
+                    <span>⭐</span>
+                    <span id="detective-stars-count">0</span>
+                </div>
+            </header>
+
+            <div class="detective-card">
+                <div class="detective-header-row">
+                    <h2 id="detective-story-title" class="detective-story-title">🕵️ תעלומת הכדור האבוד</h2>
+                    <span id="detective-found-pill" class="detective-counter-pill">תוקנו 0 מתוך 4</span>
+                </div>
+
+                <div class="detective-instruction">
+                    קרא את הסיפור ולחץ על המילים שיש בהן <strong>שגיאת כתיב</strong> כדי לתקן אותן!
+                </div>
+
+                <!-- הפסקה הלחיצה -->
+                <div id="detective-paragraph-box" class="paragraph-text-box"></div>
+
+                <!-- אזור תיקון מילה שנבחרה -->
+                <div id="detective-fix-box" class="detective-fix-box hidden">
+                    <div id="detective-fix-label" class="detective-fix-label">מצאת מילה שגויה! כתוב אותה נכון:</div>
+                    <div class="detective-fix-row">
+                        <input id="detective-fix-input" class="detective-fix-input" type="text" dir="rtl" autocomplete="off" placeholder="הקלד תיקון..." />
+                        <button class="detective-fix-submit" onclick="submitDetectiveFix()">תקן ✓</button>
+                    </div>
+                </div>
+
+                <!-- טיפ אחרי תיקון -->
+                <div id="detective-tip-banner" class="detective-tip-banner hidden"></div>
+
+                <div class="detective-actions-row">
+                    <button class="btn-hint-detective" onclick="giveDetectiveHint()">💡 רמז איפה השגיאה</button>
+                    <button id="btn-next-story" class="btn-next-story" onclick="nextDetectiveStory()">סיפור הבא ➔</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== מסך 4: כתיבת פסקה חופשית ==================== -->
+        <section id="writer-screen" class="hidden" style="display: flex; flex-direction: column; gap: 12px;">
+            <header class="game-top-bar">
+                <button class="btn-home" onclick="showMenu()">🏠 בית</button>
+                <div class="progress-pill">📝 כתיבת פסקה</div>
+                <div class="game-stars-pill">
+                    <span>⭐</span>
+                    <span id="writer-stars-count">0</span>
+                </div>
+            </header>
+
+            <div class="writer-card">
+                <div class="writer-prompt-box">
+                    <div class="writer-prompt-tag">✨ משימת הכתיבה שלך להיום:</div>
+                    <div id="writer-prompt-text" class="writer-prompt-text"></div>
+                </div>
+
+                <div class="target-words-box">
+                    <div class="target-words-label">🎯 שלב בפסקה את 3 מילות היעד האלה (נלקחו מהתיקון שלך / המאגר):</div>
+                    <div id="writer-target-chips" class="target-chips-row"></div>
+                </div>
+
+                <textarea
+                    id="writer-textarea"
+                    class="writer-textarea"
+                    dir="rtl"
+                    placeholder="כתוב כאן פסקה של 3–5 משפטים... שים לב לאותיות א/ע/ה, כ/ח/ק, ב/ו, ת/ט!"
+                    oninput="onWriterInput()"
+                ></textarea>
+
+                <div class="writer-stats-row">
+                    <span id="writer-word-count">0 מילים נכתבו</span>
+                    <span id="writer-targets-status">0/3 מילות יעד שולבו</span>
+                </div>
+
+                <!-- דוח בדיקת פסקה -->
+                <div id="writer-report-box" class="writer-report-box hidden"></div>
+
+                <div class="writer-btns-grid">
+                    <button id="btn-check-paragraph" class="btn-check-paragraph" onclick="checkFreeParagraph()">✨ בדוק פסקה וקבל +5 כוכבים!</button>
+                    <button class="btn-whatsapp-share" onclick="shareParagraphToParents()">📲 שלח להורים בוואטסאפ</button>
+                    <button id="btn-new-prompt" class="btn-new-prompt" onclick="nextWriterPrompt()">🔄 נושא אחר</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== מסך 5: סיכום סיבוב ==================== -->
+        <section id="summary-screen" class="hidden">
+            <div class="summary-card anim-pop">
+                <div id="summary-trophy" class="summary-trophy">🏆</div>
+                <div>
+                    <h2 id="summary-title" class="summary-title">כל הכבוד!</h2>
+                    <p id="summary-subtitle" class="summary-subtitle">סיימת את הסיבוב בהצלחה!</p>
+                </div>
+
+                <div class="summary-stats-grid">
+                    <div class="stat-box">
+                        <div id="summary-score" class="stat-val">0/10</div>
+                        <div class="stat-lbl">תשובות נכונות</div>
+                    </div>
+                    <div class="stat-box stars-box">
+                        <div id="summary-stars-earned" class="stat-val">+0 ⭐</div>
+                        <div class="stat-lbl">כוכבים שהרווחת</div>
+                    </div>
+                </div>
+
+                <div id="summary-mistakes-box" class="summary-mistakes-box hidden">
+                    <div class="summary-mistakes-title">🎯 מילים שנשמרו ב"התיקון שלי" לתרגול חוזר:</div>
+                    <div id="summary-mistakes-chips" class="chips-wrap"></div>
+                </div>
+
+                <div class="summary-actions">
+                    <button class="btn-primary-large" onclick="restartCurrentCategory()">שחק שוב באותה קטגוריה 🔄</button>
+                    <button class="btn-secondary-large" onclick="showMenu()">חזרה למסך הבית 🏠</button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script src="app.js"></script>
+</body>
+</html>

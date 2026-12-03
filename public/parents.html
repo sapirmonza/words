@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>אזור הורים – אלוף הכתיב</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <meta name="theme-color" content="#312e81">
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --primary-dark: #3730a3;
+            --text: #0f172a;
+            --muted: #475569;
+            --ok: #10b981;
+            --bad: #f43f5e;
+        }
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+            background: linear-gradient(160deg, #1e1b4b 0%, #312e81 48%, #1e1b4b 100%);
+            min-height: 100vh;
+            color: var(--text);
+            padding: 12px 16px 40px;
+            line-height: 1.45;
+        }
+        .shell { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+        header { display: flex; align-items: center; justify-content: space-between; color: #e0e7ff; gap: 8px; flex-wrap: wrap; }
+        header h1 { font-size: 1.35rem; font-weight: 900; }
+        .header-actions { display: flex; gap: 6px; align-items: center; }
+        a.back, .header-btn { color: #c7d2fe; font-weight: 800; text-decoration: none; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,0.08); font-size: 0.88rem; }
+        .account-line { color: #c7d2fe; font-size: 0.8rem; font-weight: 700; width: 100%; }
+        .card { background: #fff; border-radius: 20px; padding: 16px; box-shadow: 0 8px 24px rgba(0,0,0,0.25); display: flex; flex-direction: column; gap: 10px; }
+        .card h2 { font-size: 1.05rem; font-weight: 900; color: var(--primary-dark); }
+        .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .stat { background: #eef2ff; border-radius: 14px; padding: 10px; text-align: center; }
+        .stat b { display: block; font-size: 1.4rem; color: var(--primary-dark); }
+        .stat span { font-size: 0.76rem; color: var(--muted); font-weight: 700; }
+        .cat-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; }
+        .cat-name { font-weight: 800; font-size: 0.9rem; }
+        .cat-pct { font-weight: 900; font-size: 0.9rem; }
+        .bar { grid-column: 1 / -1; height: 10px; border-radius: 99px; background: #e2e8f0; overflow: hidden; }
+        .bar > div { height: 100%; border-radius: 99px; }
+        .muted { color: var(--muted); font-size: 0.8rem; font-weight: 600; }
+        .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+        .chip { background: #fff1f2; color: #9f1239; border-radius: 999px; padding: 4px 10px; font-weight: 800; font-size: 0.88rem; }
+        .chip.mastered { background: #ecfdf5; color: #047857; text-decoration: line-through; }
+        .para { border: 2px solid #e2e8f0; border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+        .para .meta { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--muted); font-weight: 700; }
+        .para .prompt { font-weight: 800; font-size: 0.86rem; color: var(--primary-dark); }
+        .para .text { white-space: pre-wrap; font-size: 0.95rem; }
+        .wrong { background: #ffe4e6; color: #be123c; border-radius: 6px; padding: 0 5px; font-weight: 800; }
+        .right { background: #d1fae5; color: #047857; border-radius: 6px; padding: 0 5px; font-weight: 800; }
+        button, .btn { min-height: 44px; border: none; border-radius: 12px; font-family: inherit; font-weight: 800; font-size: 0.9rem; cursor: pointer; padding: 8px 12px; }
+        .btn-primary { background: var(--primary); color: #fff; }
+        .btn-light { background: #eef2ff; color: var(--primary-dark); }
+        .btn-danger { background: #fff1f2; color: #be123c; }
+        .btn-sm { min-height: 36px; padding: 4px 10px; font-size: 0.8rem; }
+        button:disabled { opacity: 0.6; cursor: default; }
+        .gen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+        textarea, input[type=text], input[type=password] { width: 100%; border: 2px solid #c7d2fe; border-radius: 12px; padding: 10px; font-family: inherit; font-size: 1rem; }
+        .result-line { font-weight: 700; font-size: 0.92rem; }
+        .ok { color: #047857; font-weight: 900; }
+        .warn { color: #b45309; font-weight: 800; }
+        .spinner { display: inline-block; width: 14px; height: 14px; border: 3px solid rgba(79,70,229,0.2); border-top-color: #4f46e5; border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: middle; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .hidden { display: none !important; }
+        details summary { cursor: pointer; font-weight: 800; color: var(--primary-dark); font-size: 0.85rem; }
+        .child-row { display: flex; align-items: center; gap: 10px; border: 2px solid #e2e8f0; border-radius: 14px; padding: 10px; flex-wrap: wrap; }
+        .child-row .avatar { font-size: 2rem; }
+        .child-row .info { flex: 1; min-width: 120px; }
+        .child-row .name { font-weight: 900; font-size: 1.05rem; }
+        .child-row .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+        .pair-code { width: 100%; background: #eef2ff; border-radius: 14px; padding: 12px; text-align: center; }
+        .pair-code b { display: block; font-size: 2.2rem; letter-spacing: 0.25em; color: var(--primary-dark); direction: ltr; }
+        .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .row > input { flex: 1; min-width: 160px; }
+        .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+        .tab { background: #eef2ff; color: var(--primary-dark); }
+        .tab.active { background: var(--primary); color: #fff; }
+        .device { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid #e2e8f0; padding: 6px 0; font-size: 0.86rem; font-weight: 700; }
+        ol.steps { padding-right: 20px; font-size: 0.88rem; font-weight: 600; display: flex; flex-direction: column; gap: 4px; }
+        .note { background: #fffbeb; border: 2px solid #fcd34d; border-radius: 12px; padding: 10px; font-size: 0.82rem; font-weight: 600; color: #78350f; }
+        @media (max-width: 420px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+    </style>
+</head>
+<body>
+<div class="shell">
+    <header>
+        <h1>👨‍👩‍👦 אזור הורים</h1>
+        <div class="header-actions">
+            <a class="back" href="/">🏠 למשחק</a>
+            <button class="header-btn" onclick="logout()">התנתקות</button>
+        </div>
+        <div class="account-line" id="account-line"></div>
+    </header>
+
+    <div id="blocked" class="card hidden">
+        <h2>🔐 צריך להתחבר כהורה</h2>
+        <div class="muted" id="blocked-msg">אזור ההורים פתוח רק בכניסה עם חשבון Google.</div>
+        <a class="btn btn-primary" href="/" style="text-align:center; text-decoration:none; line-height:28px;">למסך הכניסה</a>
+    </div>
+
+    <div id="content" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+
+        <!-- ילדים ומכשירים -->
+        <div class="card">
+            <h2>👧🧒 הילדים שלי</h2>
+            <div id="children-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+            <div class="row">
+                <input id="new-child-name" type="text" maxlength="30" placeholder="שם של ילד/ה חדש/ה" />
+                <label class="muted"><input type="radio" name="g" value="boy" checked> בן</label>
+                <label class="muted"><input type="radio" name="g" value="girl"> בת</label>
+                <button class="btn-primary" onclick="addChild(this)">➕ הוספה</button>
+            </div>
+            <div class="muted">📱 <b>חיבור הטלפון של הילד:</b> לוחצים "חבר מכשיר", ובטלפון של הילד פותחים את האתר ומקלידים את הקוד (תקף ל-15 דקות). המכשיר יישאר מחובר. לילד אין צורך בחשבון Google.</div>
+        </div>
+
+        <div class="card">
+            <h2>📱 מכשירים מחוברים</h2>
+            <div id="devices"></div>
+        </div>
+
+        <!-- Gemini -->
+        <div class="card">
+            <h2>✨ חיבור Gemini (לא חובה)</h2>
+            <div id="gemini-status" class="result-line"></div>
+            <div class="muted">בלי מפתח הכול עובד במצב "בלי AI" (מילון + מאגר תוכן). עם מפתח של המשפחה שלכם: בדיקת פסקה חכמה בהקשר, תוכן חדש, וצילום דף מחברת. המפתח נשמר מוצפן בשרת, משמש רק את המשפחה שלכם, ולא מוצג שוב.</div>
+            <details>
+                <summary>איך מוציאים מפתח בחינם? (דקה אחת)</summary>
+                <ol class="steps">
+                    <li>נכנסים ל-<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> עם חשבון Google.</li>
+                    <li>לוחצים <b>Create API key</b> (אם מבקשים – בוחרים/יוצרים פרויקט).</li>
+                    <li>מעתיקים את המפתח (מתחיל בדרך כלל ב-AIza) ומדביקים כאן.</li>
+                </ol>
+            </details>
+            <div class="note">🔒 בשכבה החינמית של Gemini, Google עשויה להשתמש בטקסטים שנשלחים (הפסקאות של הילד ותמונות מהמחברת) לשיפור המוצרים שלה, ובודקים אנושיים עשויים לראות אותם. כדאי לא לכתוב שם מלא או כתובת. הפעלת חיוב (Billing) בחשבון Google מבטלת את השימוש הזה.</div>
+            <div class="row">
+                <input id="gemini-key" type="password" autocomplete="off" placeholder="הדביקו כאן מפתח Gemini" />
+                <button class="btn-primary" onclick="saveKey(this)">שמירה ובדיקה</button>
+            </div>
+            <button id="remove-key-btn" class="btn-danger hidden" onclick="removeKey(this)">הסרת המפתח</button>
+        </div>
+
+        <!-- התקדמות לפי ילד -->
+        <div class="card" id="progress-card">
+            <h2>📊 התקדמות</h2>
+            <div class="tabs" id="child-tabs"></div>
+            <div class="stats" id="stats"></div>
+            <div id="cats" style="display:flex; flex-direction:column; gap:10px;"></div>
+            <div class="muted">האחוז מחושב מכל התשובות במשחק המילים. בסוגריים: 7 הימים האחרונים.</div>
+            <h2>🧗 המילים הכי מאתגרות</h2>
+            <div class="chips" id="hardest"></div>
+            <div class="muted">מילים עם קו חוצה כבר תוקנו בהצלחה. המספר = כמה פעמים הייתה טעות.</div>
+            <h2>📝 פסקאות אחרונות</h2>
+            <div id="paragraphs" style="display:flex; flex-direction:column; gap:10px;"></div>
+        </div>
+
+        <div class="card">
+            <h2>🔎 בדיקת כתיב מהירה</h2>
+            <div class="muted">הקלידו מילה או משפט – הבדיקה מול מילון Hspell (מעל 340 אלף צורות של מילים בעברית).</div>
+            <textarea id="spell-input" rows="2" placeholder="לדוגמה: אתמול הלכתי לבית הספר עם עיפרון חדש"></textarea>
+            <button class="btn-light" onclick="runSpell(this)">בדוק כתיב</button>
+            <div id="spell-result"></div>
+        </div>
+
+        <div class="card">
+            <h2>📚 הרחבת מאגר המילים</h2>
+            <div class="muted" id="bank-line"></div>
+            <div class="muted">מוסיף 20 מילים לקבוצה (משותף לכל המשתמשים). עם Gemini – מילים עם משפט וטיפ מה-AI; בלי – מילים נפוצות מהמילון. כל מילה נבדקת במילון. קורה גם אוטומטית כשהמילים בקטגוריה מתחילות להיגמר.</div>
+            <div class="gen-grid" id="gen-grid"></div>
+            <div id="gen-result" class="result-line"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    let selectedChild = null;
+    let summary = null;
+
+    async function api(path, body, method) {
+        const res = await fetch(path, {
+            method: method || (body ? 'POST' : 'GET'),
+            headers: { 'content-type': 'application/json', 'x-requested-with': 'aluf' },
+            body: body ? JSON.stringify(body) : undefined
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401 || res.status === 403) {
+            showBlocked(res.status === 403 ? 'המכשיר הזה מחובר כילד. אזור ההורים פתוח רק בכניסת הורה עם Google.' : null);
+            throw new Error(data.error || 'צריך להתחבר');
+        }
+        if (!res.ok) throw new Error(data.error || 'שגיאה');
+        return data;
+    }
+
+    function showBlocked(msg) {
+        document.getElementById('content').classList.add('hidden');
+        document.getElementById('blocked').classList.remove('hidden');
+        if (msg) document.getElementById('blocked-msg').textContent = msg;
+    }
+
+    async function logout() {
+        await fetch('/api/auth/logout', { method: 'POST', headers: { 'x-requested-with': 'aluf' } });
+        location.href = '/';
+    }
+
+    const pct = (c, t) => (t ? Math.round((c / t) * 100) : null);
+    const color = (p) => (p == null ? '#cbd5e1' : p >= 85 ? '#10b981' : p >= 65 ? '#f59e0b' : '#f43f5e');
+    const ago = (d) => {
+        const m = Math.round((Date.now() - new Date(d).getTime()) / 60000);
+        return m < 2 ? 'עכשיו' : m < 60 ? `לפני ${m} דק'` : m < 1440 ? `לפני ${Math.round(m / 60)} שע'` : `לפני ${Math.round(m / 1440)} ימים`;
+    };
+
+    async function load() {
+        const me = await api('/api/me');
+        if (me.role !== 'parent') return showBlocked('המכשיר הזה מחובר כילד. אזור ההורים פתוח רק בכניסת הורה עם Google.');
+        document.getElementById('account-line').textContent = `מחובר/ת כ-${me.account.email}`;
+        summary = await api('/api/parents/summary' + (selectedChild ? `?child=${selectedChild}` : ''));
+        selectedChild = summary.child && summary.child.id;
+        document.getElementById('content').classList.remove('hidden');
+        renderChildren();
+        renderGemini();
+        renderProgress();
+        renderBank();
+        loadDevices();
+    }
+
+    function renderChildren() {
+        const list = document.getElementById('children-list');
+        list.innerHTML = summary.children.length ? summary.children.map(c => `
+            <div class="child-row" id="child-${c.id}">
+                <span class="avatar">${esc(c.avatar)}</span>
+                <div class="info"><div class="name">${esc(c.name)}</div><div class="muted">${c.gender === 'girl' ? 'בת' : 'בן'} • ⭐ ${c.stars}</div></div>
+                <div class="actions">
+                    <button class="btn-primary btn-sm" onclick="pair(${c.id}, this)">📱 חבר מכשיר</button>
+                    <button class="btn-light btn-sm" onclick="editChild(${c.id})">✏️</button>
+                    <button class="btn-danger btn-sm" onclick="deleteChild(${c.id}, '${esc(c.name)}')">🗑️</button>
+                </div>
+                <div class="pair-code hidden" id="pair-${c.id}"></div>
+            </div>`).join('') : '<div class="muted">עוד אין ילדים. הוסיפו ילד/ה כדי להתחיל.</div>';
+    }
+
+    async function addChild(btn) {
+        const name = document.getElementById('new-child-name').value.trim();
+        const gender = document.querySelector('input[name=g]:checked').value;
+        if (!name) return;
+        btn.disabled = true;
+        try {
+            await api('/api/children', { name, gender });
+            document.getElementById('new-child-name').value = '';
+            await load();
+        } catch (e) { alert(e.message); } finally { btn.disabled = false; }
+    }
+
+    async function pair(id, btn) {
+        btn.disabled = true;
+        try {
+            const r = await api(`/api/children/${id}/pair`, {});
+            const box = document.getElementById(`pair-${id}`);
+            box.innerHTML = `<div class="muted">בטלפון של הילד: פותחים את האתר ומקלידים</div><b>${esc(r.code)}</b><div class="muted">הקוד תקף ל-${r.minutes} דקות ולשימוש אחד</div>`;
+            box.classList.remove('hidden');
+        } catch (e) { alert(e.message); } finally { btn.disabled = false; }
+    }
+
+    async function editChild(id) {
+        const c = summary.children.find(x => x.id === id);
+        const name = prompt('שם:', c.name);
+        if (name === null) return;
+        const girl = confirm(`האם ${name} בת? (אישור = בת, ביטול = בן)`);
+        await api(`/api/children/${id}`, { name, gender: girl ? 'girl' : 'boy' }, 'PATCH');
+        load();
+    }
+
+    async function deleteChild(id, name) {
+        if (!confirm(`למחוק את ${name}? כל ההתקדמות, הכוכבים והמכשירים של ${name} יימחקו ולא יהיה אפשר לשחזר.`)) return;
+        await api(`/api/children/${id}`, null, 'DELETE');
+        if (selectedChild === id) selectedChild = null;
+        load();
+    }
+
+    async function loadDevices() {
+        const { devices } = await api('/api/devices');
+        document.getElementById('devices').innerHTML = devices.length ? devices.map(d => `
+            <div class="device">
+                <span>${d.role === 'child' ? `🧒 הטלפון של ${esc(d.child_name || '')}` : '👨‍👩‍👦 מכשיר הורה'}${d.current ? ' (המכשיר הזה)' : ''}
+                    <span class="muted">• נראה ${ago(d.last_seen)}</span></span>
+                ${d.current ? '' : `<button class="btn-danger btn-sm" onclick="removeDevice(${d.id})">ניתוק</button>`}
+            </div>`).join('') : '<div class="muted">אין מכשירים מחוברים</div>';
+    }
+
+    async function removeDevice(id) {
+        if (!confirm('לנתק את המכשיר? הוא יצטרך קוד חדש כדי להתחבר שוב.')) return;
+        await api(`/api/devices/${id}`, null, 'DELETE');
+        loadDevices();
+    }
+
+    function renderGemini() {
+        const st = document.getElementById('gemini-status');
+        const a = summary.ai;
+        st.innerHTML = a.hasKey
+            ? `<span class="ok">✓ Gemini מחובר</span> <span class="muted">(${esc(a.model || '')})</span>${a.available ? '' : ' <span class="warn">• כרגע בהפסקה בגלל מגבלת שימוש – עובדים בינתיים בלי AI</span>'}`
+            : '<span class="muted">לא מחובר – עובדים במצב בלי AI ✓</span>';
+        document.getElementById('remove-key-btn').classList.toggle('hidden', !a.hasKey);
+    }
+
+    async function saveKey(btn) {
+        const key = document.getElementById('gemini-key').value.trim();
+        if (!key) return;
+        btn.disabled = true;
+        const st = document.getElementById('gemini-status');
+        st.innerHTML = '<span class="spinner"></span> בודק את המפתח מול Google...';
+        try {
+            const r = await api('/api/settings/gemini', { key }, 'PUT');
+            document.getElementById('gemini-key').value = '';
+            st.innerHTML = `<span class="ok">✓ המפתח עובד ונשמר (…${esc(r.hint)})</span>`;
+            setTimeout(load, 800);
+        } catch (e) {
+            st.innerHTML = `<span class="warn">⚠️ ${esc(e.message)}</span>`;
+        } finally { btn.disabled = false; }
+    }
+
+    async function removeKey(btn) {
+        if (!confirm('להסיר את מפתח Gemini? המשחק ימשיך לעבוד במצב בלי AI.')) return;
+        btn.disabled = true;
+        await api('/api/settings/gemini', null, 'DELETE');
+        btn.disabled = false;
+        load();
+    }
+
+    function renderProgress() {
+        const card = document.getElementById('progress-card');
+        card.classList.toggle('hidden', !summary.child);
+        if (!summary.child) return;
+        document.getElementById('child-tabs').innerHTML = summary.children.length > 1
+            ? summary.children.map(c => `<button class="tab ${c.id === selectedChild ? 'active' : ''}" onclick="selectChild(${c.id})">${esc(c.avatar)} ${esc(c.name)}</button>`).join('')
+            : '';
+        const s = summary.stats;
+        document.getElementById('stats').innerHTML = [
+            [summary.child.stars, '⭐ כוכבים'],
+            [s.masteredCount, '✅ מילים שתוקנו'],
+            [s.hardest.filter(h => !h.mastered).length, '🎯 בתיקון כרגע'],
+            [s.perCategory.reduce((a, r) => a + r.total, 0), '🎮 תשובות במשחק'],
+            [s.paragraphs.length, '📝 פסקאות אחרונות'],
+            [s.last7Days.reduce((a, r) => a + r.total, 0), '📅 תשובות השבוע']
+        ].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
+
+        document.getElementById('cats').innerHTML = Object.entries(summary.categories).map(([k, name]) => {
+            const all = s.perCategory.find(r => r.category === k) || { total: 0, correct: 0 };
+            const wk = s.last7Days.find(r => r.category === k) || { total: 0, correct: 0 };
+            const p = pct(all.correct, all.total);
+            const pw = pct(wk.correct, wk.total);
+            return `<div class="cat-row">
+                <span class="cat-name">${esc(name)}</span>
+                <span class="cat-pct" style="color:${color(p)}">${p == null ? '—' : p + '%'} <span class="muted">(${pw == null ? '—' : pw + '%'})</span></span>
+                <div class="bar"><div style="width:${p || 0}%; background:${color(p)}"></div></div>
+                <span class="muted">${all.total} תשובות</span>
+            </div>`;
+        }).join('');
+
+        document.getElementById('hardest').innerHTML = s.hardest.length
+            ? s.hardest.map(h => `<span class="chip ${h.mastered ? 'mastered' : ''}">${esc(h.word)} ×${h.times_failed}</span>`).join('')
+            : '<span class="muted">עוד אין טעויות שמורות 🌟</span>';
+
+        document.getElementById('paragraphs').innerHTML = s.paragraphs.length ? s.paragraphs.map(p => {
+            const mistakes = p.mistakes || [];
+            let text = esc(p.raw_text);
+            mistakes.forEach(m => { text = text.split(esc(m.wrong)).join(`<span class="wrong">${esc(m.wrong)}</span>`); });
+            return `<div class="para">
+                <div class="meta"><span>${new Date(p.created_at).toLocaleString('he-IL')}</span><span>${p.stars ? '⭐ +' + p.stars : ''}</span></div>
+                ${p.prompt ? `<div class="prompt">${esc(p.prompt)}</div>` : ''}
+                <div class="text">${text}</div>
+                ${mistakes.length ? `<div>${mistakes.map(m => `<span class="wrong">${esc(m.wrong)}</span> ➔ <span class="right">${esc(m.correct)}</span>`).join(' &nbsp; ')}</div>` : '<div class="ok">✓ ללא שגיאות כתיב</div>'}
+                ${p.feedback ? `<div class="muted">💬 ${esc(p.feedback)}</div>` : ''}
+                ${mistakes.length && p.corrected_text ? `<details><summary>הפסקה המתוקנת</summary><div class="text">${esc(p.corrected_text)}</div></details>` : ''}
+            </div>`;
+        }).join('') : '<span class="muted">עוד לא נכתבו פסקאות.</span>';
+    }
+
+    function selectChild(id) {
+        selectedChild = id;
+        load();
+    }
+
+    function renderBank() {
+        const n = (src) => (summary.bank.find(b => b.source === src) || {}).n || 0;
+        const total = summary.bank.reduce((a, b) => a + b.n, 0);
+        const stories = summary.pool.filter(p => p.kind === 'story').reduce((a, p) => a + p.n, 0);
+        const prompts = summary.pool.filter(p => p.kind === 'prompt').reduce((a, p) => a + p.n, 0);
+        document.getElementById('bank-line').textContent =
+            `במאגר: ${total} מילים (${n('ai')} מ-AI, ${n('auto')} מהמילון) • ${stories} סיפורי בלש • ${prompts} נושאי כתיבה + נושאים מתבניות`;
+        document.getElementById('gen-grid').innerHTML = Object.entries(summary.categories).map(([k, name]) =>
+            `<button class="btn-light" onclick="generate('${k}', this)">+20 ${esc(name.split('(')[1] ? '(' + name.split('(')[1] : name)}</button>`
+        ).join('');
+    }
+
+    async function generate(cat, btn) {
+        const out = document.getElementById('gen-result');
+        btn.disabled = true;
+        out.innerHTML = '<span class="spinner"></span> מוסיף מילים ובודק אותן במילון...';
+        try {
+            const r = await api('/api/words/generate', { category: cat, count: 20 });
+            out.innerHTML = r.added.length
+                ? `✅ נוספו ${r.added.length} מילים${r.source === 'ai' ? ' (AI)' : ' (מהמילון)'}: ${r.added.map(w => esc(w.word)).join(', ')}${r.rejected ? ` <span class="muted">(${r.rejected} נפסלו בבדיקת המילון)</span>` : ''}`
+                : 'לא נוספו מילים חדשות – נסו שוב.';
+            load();
+        } catch (e) {
+            out.textContent = '⚠️ ' + e.message;
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    async function runSpell(btn) {
+        const text = document.getElementById('spell-input').value.trim();
+        const out = document.getElementById('spell-result');
+        if (!text) return;
+        btn.disabled = true;
+        try {
+            const r = await api('/api/spell', { text });
+            out.innerHTML = r.unknown.length
+                ? r.unknown.map(u => `<div class="result-line"><span class="wrong">${esc(u.word)}</span> לא נמצאה במילון${u.suggestions.length ? ' • אולי: ' + u.suggestions.map(s => `<span class="right">${esc(s)}</span>`).join(' ') : ''}
+                    <button class="btn-light btn-sm" onclick="allowWord('${esc(u.word)}', this)">זו מילה נכונה</button></div>`).join('')
+                : '<div class="ok">✓ כל המילים תקינות לפי המילון</div>';
+        } catch (e) {
+            out.textContent = '⚠️ ' + e.message;
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    async function allowWord(word, btn) {
+        await api('/api/spell/allow', { words: [word] });
+        btn.textContent = '✓ נוספה למילון';
+        btn.disabled = true;
+    }
+
+    load().catch(e => console.warn(e.message));
+</script>
+</body>
+</html>
