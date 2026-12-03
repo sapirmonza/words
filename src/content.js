@@ -248,8 +248,44 @@ export async function repairForeignChars() {
       if (!done) {
         await query(`DELETE FROM ${table} WHERE id = $1`, [row.id]);
         removed++;
+        console.warn(`[content] removed ${table} word ${JSON.stringify(row.word)} (${codepoints(row.word)})`);
       }
     }
   }
-  if (fixed || removed) console.log(`[content] repaired words with foreign characters: ${fixed} fixed, ${removed} removed`);
+
+  // היסטוריית הפסקאות (אזור ההורים) ומאגר הסיפורים/הנושאים שומרים עותק משלהם של הטקסט
+  const pattern = `[${LOOKALIKES}]`;
+  const paragraphs = await query(
+    `SELECT id, corrected_text, mistakes, feedback FROM paragraphs
+     WHERE corrected_text ~ $1 OR mistakes::text ~ $1 OR feedback ~ $1`, [pattern]);
+  for (const p of paragraphs.rows) {
+    await query(`UPDATE paragraphs SET corrected_text = $1, mistakes = $2, feedback = $3 WHERE id = $4`, [
+      p.corrected_text == null ? null : cleanHebrewChars(p.corrected_text),
+      p.mistakes == null ? null : cleanJson(p.mistakes),
+      p.feedback == null ? null : cleanHebrewChars(p.feedback),
+      p.id,
+    ]);
+    fixed++;
+  }
+  const pool = await query(`SELECT id, payload FROM content_pool WHERE payload::text ~ $1`, [pattern]);
+  for (const p of pool.rows) {
+    await query(`UPDATE content_pool SET payload = $1 WHERE id = $2`, [cleanJson(p.payload), p.id]);
+    fixed++;
+  }
+  if (fixed || removed) console.log(`[content] repaired text with foreign characters: ${fixed} fixed, ${removed} removed`);
 }
+
+// אותם תווים ש-cleanHebrewChars מטפלת בהם (ליגטורות, אותיות עם ניקוד מוכן, י/ו בערבית, תווים בלתי נראים)
+const LOOKALIKES = 'װ-ײיִ-ﭏيىیو­​-‍⁠﻿';
+
+function cleanJson(value) {
+  const cleanStrings = (v) => {
+    if (typeof v === 'string') return cleanHebrewChars(v);
+    if (Array.isArray(v)) return v.map(cleanStrings);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cleanStrings(x)]));
+    return v;
+  };
+  return JSON.stringify(cleanStrings(value));
+}
+
+const codepoints = (s) => [...String(s)].map((c) => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`).join(' ');
