@@ -254,7 +254,7 @@ export async function repairForeignChars() {
   }
 
   // היסטוריית הפסקאות (אזור ההורים) ומאגר הסיפורים/הנושאים שומרים עותק משלהם של הטקסט
-  const pattern = `[${LOOKALIKES}]`;
+  const pattern = `[${LOOKALIKES}]|[א-ת][${HEB_ATTACHED}]`;
   const paragraphs = await query(
     `SELECT id, corrected_text, mistakes, feedback FROM paragraphs
      WHERE corrected_text ~ $1 OR mistakes::text ~ $1 OR feedback ~ $1`, [pattern]);
@@ -276,7 +276,9 @@ export async function repairForeignChars() {
 }
 
 // אותם תווים ש-cleanHebrewChars מטפלת בהם (ליגטורות, אותיות עם ניקוד מוכן, י/ו בערבית, תווים בלתי נראים)
-const LOOKALIKES = 'װ-ײיִ-ﭏيىیو­​-‍⁠﻿';
+const LOOKALIKES = 'װ-ײיִ-ﭏيىیو­​⁠﻿';
+// ניקוד וסימנים שדבוקים לאות עברית (בלי מקף עברי ־ ובלי סוף פסוק, שהם פיסוק), ותווי חיבור בלתי נראים
+const HEB_ATTACHED = '֑-ׇֽֿׁׂׅׄ̀-ͯ‌‍';
 
 function cleanJson(value) {
   const cleanStrings = (v) => {
