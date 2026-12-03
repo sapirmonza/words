@@ -8,7 +8,7 @@ import { initDb, query } from './src/db.js';
 import { warmup, isCorrect, suggest, checkText, normalizeWord, addExtraWords, stripPrefix } from './src/spell.js';
 import { CATEGORIES, itemFromCorrection, normalizeItem, guessItemShape } from './src/categories.js';
 import {
-  seedIfNeeded, getWordBank, generateWordsForCategory, nextStory, nextPrompt, rowToItem, getBankTips,
+  seedIfNeeded, repairForeignChars, getWordBank, generateWordsForCategory, nextStory, nextPrompt, rowToItem, getBankTips,
 } from './src/content.js';
 import { offlineCheckParagraph, offlineItem } from './src/offline.js';
 import { validateKey, testConnection, lastError, aiLog } from './src/providers.js';
@@ -556,6 +556,7 @@ const port = process.env.PORT || 3000;
   await initDb();
   await initSecrets();
   await seedIfNeeded();
+  await repairForeignChars();
   app.listen(port, () => {
     console.log(`🏆 אלוף הכתיב running on http://localhost:${port}  (Google sign-in: ${GOOGLE_CLIENT_ID ? 'on' : 'off'}${DEV_LOGIN ? ', DEV_LOGIN on' : ''})`);
   });

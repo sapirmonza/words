@@ -55,9 +55,25 @@ function load() {
   console.log(`[spell] Hebrew dictionary loaded: ${words.size} forms, ${prefixRules.size} prefixes (${Date.now() - t0}ms)`);
 }
 
-/** ניקוי מילה: ניקוד, גרש/גרשיים עבריים, פיסוק בקצוות */
+/**
+ * תווים שנראים כמו אותיות עבריות אבל הם לא (מודלים של AI מכניסים אותם לפעמים):
+ * ליגטורות של יידיש (ײ = יי), אותיות עם ניקוד מוכן (יִ, שׁ...), י/ו בערבית, ותווים בלתי נראים.
+ * הופכים אותם לאותיות עבריות רגילות.
+ */
+export function cleanHebrewChars(s) {
+  return String(s ?? '')
+    .replace(/[\uFB1D-\uFB4F]/g, (c) => c.normalize('NFKD')) // אותיות עם ניקוד מוכן -> אות + ניקוד
+    .replace(/\u05F0/g, 'וו')
+    .replace(/\u05F1/g, 'וי')
+    .replace(/\u05F2/g, 'יי')
+    .replace(/(?<=[א-ת])[\u064A\u0649\u06CC]|[\u064A\u0649\u06CC](?=[א-ת])/g, 'י')
+    .replace(/(?<=[א-ת])\u0648|\u0648(?=[א-ת])/g, 'ו')
+    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, '');
+}
+
+/** ניקוי מילה: תווים דומים לעברית, ניקוד, גרש/גרשיים עבריים, פיסוק בקצוות */
 export function normalizeWord(w) {
-  return String(w || '')
+  return cleanHebrewChars(w)
     .replace(/[֑-ׇ]/g, '')
     .replace(/[׳`’']/g, "'")
     .replace(/[״“”]/g, '"')
@@ -79,7 +95,8 @@ export function isCorrect(rawWord) {
   load();
   const w = normalizeWord(rawWord);
   if (!w) return true;
-  if (!isHebrew(w)) return true; // מספרים / אנגלית – לא בודקים
+  if (!/[א-ת]/.test(w)) return true; // מספרים / אנגלית – לא בודקים
+  if (!isHebrew(w)) return false; // עברית מעורבת בתווים זרים (למשל ערבית) – לא תקין
   if (extraWords.has(w)) return true;
 
   const direct = words.get(w);

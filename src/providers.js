@@ -15,6 +15,15 @@
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { kvGet, kvSet } from './db.js';
+import { cleanHebrewChars } from './spell.js';
+
+/** מנקה תווים זרים מכל המחרוזות בתשובה של המודל (לפני האימות מול המילון) */
+function deepClean(v) {
+  if (typeof v === 'string') return cleanHebrewChars(v);
+  if (Array.isArray(v)) return v.map(deepClean);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deepClean(x)]));
+  return v;
+}
 
 export class AiError extends Error {
   constructor(message, { rateLimited = false, badKey = false, overloaded = false, status = null, coolMs = null } = {}) {
@@ -226,7 +235,7 @@ async function callModel(client, model, { system, parts, schema, timeoutMs = CAL
       continue;
     }
     try {
-      return schema.parse(JSON.parse(text));
+      return schema.parse(deepClean(JSON.parse(text)));
     } catch (err) {
       console.warn(`[ai] ${model} strategy ${i + 1}: unexpected JSON: ${String(err.message).slice(0, 300)}`);
       lastErr = new AiError(`JSON לא צפוי: ${String(err.message).slice(0, 200)}`);

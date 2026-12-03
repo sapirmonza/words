@@ -7,8 +7,8 @@
 // =============================================================================
 import { readFileSync } from 'node:fs';
 import { query } from './db.js';
-import { normalizeItem, CATEGORIES } from './categories.js';
-import { addExtraWords } from './spell.js';
+import { normalizeItem, CATEGORIES, guessItemShape } from './categories.js';
+import { addExtraWords, cleanHebrewChars, isCorrect } from './spell.js';
 import * as ai from './ai.js';
 import {
   pack, plantErrors, cleanStory, templatePrompt, autoWords, registerCommon, registerCorpus,
@@ -215,4 +215,41 @@ export async function refillIfLow(kind, ctx = null) {
   } finally {
     refilling.delete(kind);
   }
+}
+
+/**
+ * תיקון חד-פעמי (רץ בכל עלייה, זול): מילים שנשמרו עם תווים זרים בתוך מילה עברית
+ * (למשל ײ במקום יי). מתקנים את המילה; אם אי אפשר, או שהמילה המתוקנת כבר קיימת – מוחקים.
+ */
+export async function repairForeignChars() {
+  let fixed = 0;
+  let removed = 0;
+  for (const table of ['mistakes', 'words']) {
+    const { rows } = await query(`SELECT * FROM ${table} WHERE word !~ '^[א-ת''"]+$'`);
+    for (const row of rows) {
+      const word = cleanHebrewChars(row.word).replace(/[\u0591-\u05C7]/g, '');
+      const ok = /^[א-ת'"]+$/.test(word) && isCorrect(word);
+      let done = false;
+      if (ok) {
+        const before = cleanHebrewChars(row.word.slice(0, row.missing_index)).replace(/[\u0591-\u05C7]/g, '').length;
+        const keepIndex = word[before] === row.word[row.missing_index];
+        const shape = keepIndex ? { missingIndex: before, category: row.category, options: row.options } : guessItemShape(word);
+        if (shape) {
+          try {
+            await query(
+              `UPDATE ${table} SET word = $1, missing_index = $2, category = $3, options = $4, context = $5, tip = $6 WHERE id = $7`,
+              [word, shape.missingIndex, shape.category, JSON.stringify(shape.options), cleanHebrewChars(row.context), cleanHebrewChars(row.tip), row.id],
+            );
+            fixed++;
+            done = true;
+          } catch { /* המילה המתוקנת כבר קיימת – מוחקים את הכפולה */ }
+        }
+      }
+      if (!done) {
+        await query(`DELETE FROM ${table} WHERE id = $1`, [row.id]);
+        removed++;
+      }
+    }
+  }
+  if (fixed || removed) console.log(`[content] repaired words with foreign characters: ${fixed} fixed, ${removed} removed`);
 }
