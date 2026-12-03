@@ -56,7 +56,7 @@ export async function checkParagraph({ text, prompt, targetWords = [] }, ctx) {
     ? suspects.map((s) => `${s.word}${s.suggestions.length ? ` (dictionary suggests: ${s.suggestions.join(', ')})` : ''}`).join('\n')
     : '(none)';
 
-  const out = await callStructuredCtx(ctx, {
+  const out = await callStructuredCtx(ctx, { task: 'פסקה',
     schema: ParagraphSchema,
     system: paragraphSystem(ctx),
     content: `Writing task given to the child: ${prompt || '(free writing)'}
@@ -120,7 +120,7 @@ export async function generateWords({ category, count = 20, exclude = [] }, ctx)
   if (!cat) throw new AiError('unknown category');
   const ask = Math.ceil(count * 1.4);
 
-  const out = await callStructuredCtx(ctx, {
+  const out = await callStructuredCtx(ctx, { task: 'מילים',
     schema: WordsSchema,
     system: `You create Hebrew spelling practice items for ${childOf(ctx)} in Israel.
 Every Hebrew word and sentence you write must be spelled 100% correctly according to the Hebrew Academy full spelling rules (כתיב מלא), without niqqud.`,
@@ -191,7 +191,7 @@ export function validateStory(story) {
 }
 
 export async function generateStories({ count = 3, excludeTitles = [] }, ctx) {
-  const out = await callStructuredCtx(ctx, {
+  const out = await callStructuredCtx(ctx, { task: 'סיפורים',
     schema: StoriesSchema,
     system: `You write short Hebrew proofreading exercises ("בלש פסקאות") for ${childOf(ctx)}. Apart from the deliberately planted mistakes, every word must be spelled 100% correctly (Hebrew Academy full spelling, no niqqud).`,
     content: `Write ${count + 1} short, funny stories (4–5 sentences each, 45–70 words) on varied topics kids love (football, space, gaming, animals, trips, science, magic, food, holidays, friendship, robots, the sea...).
@@ -219,7 +219,7 @@ Avoid these titles/topics already used: ${excludeTitles.slice(-30).join(' | ') |
 const PromptsSchema = z.object({ prompts: z.array(z.string()) });
 
 export async function generatePrompts({ count = 8, exclude = [] }, ctx) {
-  const out = await callStructuredCtx(ctx, {
+  const out = await callStructuredCtx(ctx, { task: 'נושאים',
     schema: PromptsSchema,
     system: `You invent creative writing prompts in Hebrew for ${childOf(ctx)}. Spell every word correctly (Hebrew Academy full spelling, no niqqud).`,
     content: `Write ${count + 2} fresh, imaginative writing prompts for a 3–5 sentence paragraph. Each prompt: one emoji at the start + one or two short Hebrew sentences (max 22 words) that spark a story or opinion. Mix: fantasy, everyday life, sports, animals, inventions, "what if", feelings, family, school, nature, games.
@@ -246,7 +246,7 @@ const ScanSchema = z.object({
 });
 
 export async function scanNotebook({ base64, mediaType }, ctx) {
-  const out = await callStructuredCtx(ctx, {
+  const out = await callStructuredCtx(ctx, { task: 'צילום מחברת',
     schema: ScanSchema,
     system: `You help a parent find spelling mistakes in a photo of a notebook page handwritten in Hebrew by ${childOf(ctx)}.`,
     content: [
@@ -285,7 +285,7 @@ export async function enrichWords(words, ctx) {
   if (!aiAvailable(ctx) || !words.length) {
     return words.map((w) => ({ ...guessItemShape(w), word: w, context: `איך כותבים נכון את המילה? ___ 📓`, tip: `צלם בעיניים את המילה "${w}" ושים לב לאותיות שלה!` }));
   }
-  const out = await callStructuredCtx(ctx, {
+  const out = await callStructuredCtx(ctx, { task: 'השלמת מילים',
     schema: EnrichSchema,
     system: `You create Hebrew spelling practice items for ${childOf(ctx)}. Spell everything correctly (Hebrew Academy full spelling, no niqqud).`,
     content: `For each of these correctly-spelled Hebrew words create a practice item:

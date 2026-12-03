@@ -141,9 +141,11 @@
             </div>
             <div class="row">
                 <button id="test-key-btn" class="btn-light hidden" onclick="testKey(this)">🧪 בדיקת חיבור למודל</button>
+                <button id="log-key-btn" class="btn-light hidden" onclick="showAiLog(this)">📋 יומן AI</button>
                 <button id="remove-key-btn" class="btn-danger hidden" onclick="removeKey(this)">הסרת המפתח</button>
             </div>
             <div id="gemini-test" class="result-line"></div>
+            <div id="gemini-log" class="result-line"></div>
         </div>
 
         <!-- התקדמות לפי ילד -->
@@ -307,6 +309,7 @@
             : '<span class="muted">לא מחובר – עובדים במצב בלי AI ✓</span>';
         document.getElementById('remove-key-btn').classList.toggle('hidden', !a.hasKey);
         document.getElementById('test-key-btn').classList.toggle('hidden', !a.hasKey);
+        document.getElementById('log-key-btn').classList.toggle('hidden', !a.hasKey);
         document.getElementById('gemini-test').innerHTML = a.lastError
             ? `<span class="warn">⚠️ שגיאה אחרונה מול Gemini (${new Date(a.lastError.at).toLocaleTimeString('he-IL')}):</span> <span class="muted" style="direction:ltr; unicode-bidi:plaintext;">${esc(a.lastError.message)}</span>`
             : '';
@@ -342,11 +345,38 @@
                     <span class="muted" style="unicode-bidi:plaintext;">${x.ok ? '"' + esc(x.word) + '"' : esc(x.error)}</span>
                 </div>`).join('');
             out.innerHTML = (r.working
-                ? `<span class="ok">✓ יש מודל שעובד: ${esc(r.working)} – המשחק ישתמש בו</span>`
+                ? `<span class="ok">✓ מודלים שעובדים: ${esc((r.good || [r.working]).join(', '))}</span><br><span class="muted">מעכשיו המשחק ינסה אותם ראשונים, לפי הסדר הזה.</span>`
                 : '<span class="warn">⚠️ אף מודל לא ענה כרגע. המשחק ממשיך בלי AI ויחזור לנסות לבד.</span>') + rows;
         } catch (e) {
             out.innerHTML = `<span class="warn">⚠️ המודל לא ענה:</span> <span class="muted" style="direction:ltr; unicode-bidi:plaintext;">${esc(e.message)}</span>`;
         } finally { btn.disabled = false; }
+    }
+
+    let aiLogText = '';
+    async function showAiLog(btn) {
+        const out = document.getElementById('gemini-log');
+        if (out.innerHTML && btn) { out.innerHTML = ''; return; } // לחיצה שנייה סוגרת
+        const r = await api('/api/settings/gemini/log');
+        const time = (iso) => new Date(iso).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const lines = r.log.map(x => `${time(x.at)} | ${x.task} | ${x.model} | ${x.ok ? 'OK' : 'נכשל'} | ${(x.ms / 1000).toFixed(1)}s${x.error ? ' | ' + x.error : ''}`);
+        aiLogText = [
+            'מודלים מועדפים: ' + (r.good.join(', ') || '(עדיין אין)'),
+            'בהפסקה כרגע: ' + (r.cooling.map(c => `${c.model} עד ${time(c.until)}`).join(', ') || 'אף אחד'),
+            'כל המודלים: ' + r.models.join(', '),
+            '',
+            ...lines,
+        ].join('\n');
+        out.innerHTML = `
+            <div class="muted" style="margin:8px 0 4px;">50 הפעולות האחרונות מול Gemini (החדשה למעלה). אם משהו לא עובד, אפשר להעתיק ולשלוח:</div>
+            <button class="btn-light btn-sm" onclick="copyAiLog(this)">📋 העתקת היומן</button>
+            <pre style="direction:ltr; unicode-bidi:plaintext; text-align:left; white-space:pre-wrap; font-size:12px; max-height:320px; overflow:auto; background:rgba(0,0,0,.05); padding:8px; border-radius:8px;">${esc(aiLogText) || 'אין עדיין פעולות'}</pre>`;
+    }
+
+    async function copyAiLog(btn) {
+        try {
+            await navigator.clipboard.writeText(aiLogText);
+            btn.textContent = '✓ הועתק';
+        } catch { btn.textContent = 'לא הצלחתי להעתיק – סמנו את הטקסט ידנית'; }
     }
 
     async function removeKey(btn) {

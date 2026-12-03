@@ -3,39 +3,86 @@
 // משפחה בלי מפתח עובדת במצב "בלי AI" (offline.js).
 // כל פלט של המודל עובר אימות מול המילון בהמשך (ai.js).
 //
-// עמידות (בשכבה החינמית יש הרבה 503 בזמני עומס):
-//  - מחזיקים רשימה רחבה של מודלים: Flash ו-Flash-Lite, חדשים וותיקים
-//  - מודל עמוס (500/503/504) או בלי מכסה (429) -> הפסקה למודל הזה ומעבר לבא
-//  - המודל האחרון שעבד מנוסה ראשון בפעם הבאה
-//  - רק אם כל המודלים נכשלו -> עובדים בינתיים בלי AI
+// עמידות (בשכבה החינמית יש הרבה 503 ו-429):
+//  - מחזיקים רשימה רחבה של מודלים: Flash ו-Flash-Lite, חדשים וותיקים, וכינויי latest
+//  - כל בקשה מנסה את כל המודלים שלא בהפסקה, עד מגבלת זמן (לא עד מספר קבוע של מודלים)
+//  - אורך ההפסקה למודל לפי סוג השגיאה: עומס (503) – דקה וחצי; 429 – לפי מה ש-Google
+//    אומרת ("retry in 37s"), מכסה יומית שנגמרה – שעה, מודל בלי מכסה חינמית (limit: 0) – 12 שעות
+//  - המודלים שעבדו (בבדיקת החיבור או בשימוש) מנוסים ראשונים, לפי הסדר – האחרון שעבד ראשון
+//  - המצב (המודל שעבד, ההפסקות, יומן הפעולות) נשמר במסד הנתונים, כך שפריסה חדשה לא מוחקת אותו
 //  - 400 על מבנה הבקשה -> מנסים דרך פשוטה יותר להחזיר JSON
 // =============================================================================
 import crypto from 'node:crypto';
 import { z } from 'zod';
+import { kvGet, kvSet } from './db.js';
 
 export class AiError extends Error {
-  constructor(message, { rateLimited = false, badKey = false, overloaded = false, status = null } = {}) {
+  constructor(message, { rateLimited = false, badKey = false, overloaded = false, status = null, coolMs = null } = {}) {
     super(message);
     this.rateLimited = rateLimited;
     this.badKey = badKey;
     this.overloaded = overloaded;
     this.status = status;
+    this.coolMs = coolMs; // כמה זמן לא לנסות את המודל הזה שוב
   }
 }
 
 const BASE_URL = process.env.GEMINI_BASE_URL || ''; // רק לבדיקות מול שרת מדומה (scripts/mock-ai.js)
 const FORCED_MODEL = process.env.GEMINI_MODEL || ''; // קביעת מודל ידנית (לא חובה)
-const MAX_MODELS_PER_CALL = 6;
-const CALL_TIMEOUT_MS = 30_000;
+const CALL_TIMEOUT_MS = 30_000; // לקריאה אחת למודל אחד
+const REQUEST_BUDGET_MS = 70_000; // לכל הבקשה, על פני כל המודלים
+const LOG_SIZE = 60;
+const SEC = 1000;
+const MIN = 60 * SEC;
+const HOUR = 60 * MIN;
 const keyId = (key) => crypto.createHash('sha256').update(key).digest('hex').slice(0, 16);
 
 const clients = new Map(); // keyId -> GoogleGenAI
-const keyCooldown = new Map(); // keyId -> until (ms) – כל המודלים נכשלו על מגבלה
-const modelCooldown = new Map(); // `${keyId}:${model}` -> until (ms)
-const lastGood = new Map(); // keyId -> model
+const keyCooldown = new Map(); // keyId -> until (ms) – כל המודלים נכשלו על מגבלה (לא נשמר במסד)
+const states = new Map(); // keyId -> Promise<state>
 let candidates = null; // רשימת המודלים לפי סדר עדיפות (משותפת – זה אותו קטלוג לכולם)
 
-const mk = (key, model) => `${keyId(key)}:${model}`;
+// ---------------------------------------------------------------------------
+// מצב לכל מפתח: { good: [models], cool: {model: until}, log: [...], lastError }
+// good = המודלים שעבדו, לפי סדר עדיפות. good[0] = המודל הראשון שננסה.
+// ---------------------------------------------------------------------------
+const loaded = new Map(); // keyId -> state (אחרי טעינה, לגישה סינכרונית)
+
+function stateFor(key) {
+  const id = keyId(key);
+  if (!states.has(id)) {
+    states.set(id, (async () => {
+      let saved = null;
+      try { saved = await kvGet(`ai_state:${id}`); } catch (err) { console.warn('[ai] could not load state:', err.message); }
+      const st = {
+        good: Array.isArray(saved?.good) ? saved.good : (saved?.lastGood ? [saved.lastGood] : []),
+        cool: saved?.cool || {},
+        log: Array.isArray(saved?.log) ? saved.log : [],
+        lastError: saved?.lastError || null,
+      };
+      loaded.set(id, st);
+      return st;
+    })());
+  }
+  return states.get(id);
+}
+
+const saveTimer = new Map();
+function save(key, st) {
+  const id = keyId(key);
+  clearTimeout(saveTimer.get(id));
+  saveTimer.set(id, setTimeout(() => {
+    const now = Date.now();
+    for (const [m, until] of Object.entries(st.cool)) if (until <= now) delete st.cool[m];
+    kvSet(`ai_state:${id}`, { good: st.good, cool: st.cool, log: st.log, lastError: st.lastError })
+      .catch((err) => console.warn('[ai] could not save state:', err.message));
+  }, 500));
+}
+
+function logEvent(st, entry) {
+  st.log.unshift({ at: new Date().toISOString(), ...entry });
+  if (st.log.length > LOG_SIZE) st.log.length = LOG_SIZE;
+}
 
 /** ctx = { key } – המפתח של המשפחה (מפוענח). בלי מפתח / בהפסקה כללית -> false */
 export function aiAvailable(ctx) {
@@ -99,11 +146,28 @@ async function getCandidates(client) {
 function mapError(err) {
   const status = err?.status;
   const msg = String(err?.message || '');
-  if (status === 429) return new AiError(`מגבלת שימוש (429): ${msg.slice(0, 200)}`, { rateLimited: true, status });
+  if (status === 429) {
+    // ההודעה של Google ארוכה; מוציאים ממנה את מה שחשוב לפני שמקצרים
+    const retry = /retry in ([\d.]+)\s*s/i.exec(msg) || /"retryDelay"\s*:\s*"(\d+)s"/.exec(msg);
+    if (/limit:\s*0\b/.test(msg)) {
+      return new AiError('429 – למודל הזה אין מכסה בשכבה החינמית', { rateLimited: true, status, coolMs: 12 * HOUR });
+    }
+    if (/per\s*day|PerDay/i.test(msg)) {
+      return new AiError('429 – נגמרה המכסה היומית של המודל הזה', { rateLimited: true, status, coolMs: HOUR });
+    }
+    if (retry) {
+      const secs = Math.ceil(parseFloat(retry[1]));
+      return new AiError(`429 – יותר מדי בקשות בדקה, אפשר לנסות שוב בעוד ${secs} שניות`, {
+        rateLimited: true, status, coolMs: Math.min(Math.max((secs + 2) * SEC, 10 * SEC), 10 * MIN),
+      });
+    }
+    return new AiError(`429 – מגבלת שימוש: ${msg.slice(0, 160)}`, { rateLimited: true, status, coolMs: 5 * MIN });
+  }
   if (status === 400 && /api key/i.test(msg)) return new AiError('מפתח Gemini לא תקין', { badKey: true, status });
   if (status === 401 || status === 403) return new AiError('מפתח Gemini לא מורשה', { badKey: true, status });
-  if ([500, 503, 504].includes(status)) return new AiError(`עמוס כרגע (${status})`, { overloaded: true, status });
-  if (status === 'timeout') return new AiError('לא ענה בזמן (timeout)', { overloaded: true, status });
+  if ([500, 503, 504].includes(status)) return new AiError(`עמוס כרגע (${status})`, { overloaded: true, status, coolMs: 90 * SEC });
+  if (status === 'timeout') return new AiError('לא ענה בזמן (timeout)', { overloaded: true, status, coolMs: 3 * MIN });
+  if (status === 404) return new AiError('המודל לא קיים (404)', { status, coolMs: 24 * HOUR });
   return new AiError(`Gemini error ${status || ''}: ${msg.slice(0, 300)}`, { status });
 }
 
@@ -126,16 +190,16 @@ function toJsonSchema(schema) {
   return json;
 }
 
-function withTimeout(promise) {
+function withTimeout(promise, ms) {
   let t;
   const timeout = new Promise((_, reject) => {
-    t = setTimeout(() => reject(Object.assign(new Error('timeout'), { status: 'timeout' })), CALL_TIMEOUT_MS);
+    t = setTimeout(() => reject(Object.assign(new Error('timeout'), { status: 'timeout' })), ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(t));
 }
 
 /** קריאה למודל אחד, עם 3 דרכים לקבל JSON (מהמדויקת לגמישה) */
-async function callModel(client, model, { system, parts, schema }) {
+async function callModel(client, model, { system, parts, schema, timeoutMs = CALL_TIMEOUT_MS }) {
   const jsonSchema = toJsonSchema(schema);
   const schemaText = `\n\nReturn ONLY a JSON object (no markdown) that matches this JSON Schema:\n${JSON.stringify(jsonSchema)}`;
   const strategies = [
@@ -147,11 +211,11 @@ async function callModel(client, model, { system, parts, schema }) {
   for (const [i, build] of strategies.entries()) {
     let res;
     try {
-      res = await withTimeout(client.models.generateContent({ model, ...build() }));
+      res = await withTimeout(client.models.generateContent({ model, ...build() }), timeoutMs);
     } catch (err) {
       const mapped = mapError(err);
-      // רק שגיאה על מבנה הבקשה (400/404) שווה ניסיון בדרך אחרת; השאר עולות למעלה
-      if (mapped.rateLimited || mapped.badKey || mapped.overloaded || ![400, 404].includes(err?.status)) throw mapped;
+      // רק 400 על מבנה הבקשה שווה ניסיון בדרך אחרת; השאר עולות למעלה
+      if (mapped.rateLimited || mapped.badKey || mapped.overloaded || err?.status !== 400) throw mapped;
       console.warn(`[ai] ${model} strategy ${i + 1} failed (${err.status}): ${String(err.message).slice(0, 300)}`);
       lastErr = mapped;
       continue;
@@ -171,72 +235,103 @@ async function callModel(client, model, { system, parts, schema }) {
   throw lastErr || new AiError('Gemini call failed');
 }
 
-/** סדר הניסיון לבקשה הזו: המודל שעבד לאחרונה, ואחריו כל השאר שלא בהפסקה */
-function orderFor(key, models) {
-  const now = Date.now();
-  const good = lastGood.get(keyId(key));
-  const ordered = good && models.includes(good) ? [good, ...models.filter((m) => m !== good)] : [...models];
-  const usable = ordered.filter((m) => (modelCooldown.get(mk(key, m)) || 0) <= now);
-  return usable.length ? usable : ordered.slice(0, 2); // כולם בהפסקה – מנסים בכל זאת את הראשונים
+/** מודל שעבד עובר לראש רשימת המודלים הטובים */
+function markGood(st, model) {
+  st.good = [model, ...st.good.filter((m) => m !== model)];
 }
 
-function coolModel(key, model, err) {
-  // 429 על מודל מסוים = בדרך כלל אין לו מכסה בשכבה החינמית -> הפסקה ארוכה יותר
-  const minutes = err.rateLimited ? 30 : 5;
-  modelCooldown.set(mk(key, model), Date.now() + minutes * 60 * 1000);
-  console.warn(`[ai] ${model}: ${err.message} – skipping it for ${minutes} min`);
+/** סדר הניסיון לבקשה הזו: קודם המודלים שעבדו (לפי הסדר), אחר כך כל השאר. מדלגים על מודלים בהפסקה */
+function orderFor(st, models) {
+  const now = Date.now();
+  const good = st.good.filter((m) => models.includes(m));
+  const ordered = [...good, ...models.filter((m) => !good.includes(m))];
+  const usable = ordered.filter((m) => (st.cool[m] || 0) <= now);
+  if (usable.length) return usable;
+  // כולם בהפסקה – מנסים בכל זאת את אלה שההפסקה שלהם נגמרת הכי מהר (כנראה עומס זמני)
+  return [...ordered].sort((a, b) => (st.cool[a] || 0) - (st.cool[b] || 0)).slice(0, 3);
+}
+
+function coolModel(st, model, err) {
+  const ms = err.coolMs || 5 * MIN;
+  st.cool[model] = Date.now() + ms;
+  console.warn(`[ai] ${model}: ${err.message} – skipping it for ${Math.round(ms / SEC)}s`);
 }
 
 /** content: string | Array<{type:'text', text} | {type:'image', mediaType, base64}> */
-export async function callStructured({ system, content, schema }, ctx) {
+export async function callStructured({ system, content, schema, task = 'ai' }, ctx) {
   if (!ctx?.key) throw new AiError('AI is not configured for this family');
   if (!aiAvailable(ctx)) throw new AiError('ה-AI בהפסקה קצרה – ממשיכים בינתיים בלי AI', { rateLimited: true });
+  const st = await stateFor(ctx.key);
   const client = await getClient(ctx.key);
   let models;
   try {
     models = await getCandidates(client);
   } catch (err) {
-    return fail(ctx, mapError(err));
+    return fail(ctx, st, task, mapError(err));
   }
   const parts = (typeof content === 'string' ? [{ type: 'text', text: content }] : content)
     .map((c) => (c.type === 'image' ? { inlineData: { mimeType: c.mediaType, data: c.base64 } } : { text: c.text }));
 
+  const start = Date.now();
   const tried = [];
   let allRateLimited = true;
-  for (const model of orderFor(ctx.key, models).slice(0, MAX_MODELS_PER_CALL)) {
+  for (const model of orderFor(st, models)) {
+    const left = REQUEST_BUDGET_MS - (Date.now() - start);
+    if (left < 5 * SEC) {
+      tried.push('(נגמר הזמן לבקשה הזו)');
+      allRateLimited = false;
+      break;
+    }
+    const t0 = Date.now();
     try {
-      const out = await callModel(client, model, { system, parts, schema });
-      if (lastGood.get(keyId(ctx.key)) !== model) console.log(`[ai] using model ${model}`);
-      lastGood.set(keyId(ctx.key), model);
-      modelCooldown.delete(mk(ctx.key, model));
-      lastErrors.delete(keyId(ctx.key));
+      const out = await callModel(client, model, { system, parts, schema, timeoutMs: Math.min(CALL_TIMEOUT_MS, left) });
+      if (st.good[0] !== model) console.log(`[ai] using model ${model}`);
+      markGood(st, model);
+      delete st.cool[model];
+      st.lastError = null;
+      keyCooldown.delete(keyId(ctx.key));
+      logEvent(st, { task, model, ok: true, ms: Date.now() - t0 });
+      save(ctx.key, st);
       return out;
     } catch (err) {
-      if (err.badKey) return fail(ctx, err);
+      logEvent(st, { task, model, ok: false, ms: Date.now() - t0, error: err.message });
+      if (err.badKey) return fail(ctx, st, task, err);
       tried.push(`${model}: ${err.message}`);
       if (!err.rateLimited) allRateLimited = false;
-      if (err.overloaded || err.rateLimited || err.status === 404) coolModel(ctx.key, model, err);
-      else return fail(ctx, err); // שגיאה אחרת (למשל JSON) – לא נוגעים בשאר המודלים
+      if (err.coolMs) coolModel(st, model, err);
+      else return fail(ctx, st, task, err); // שגיאה אחרת (למשל JSON) – לא נוגעים בשאר המודלים
     }
   }
-  // כל המודלים נכשלו. אם כולם על מגבלה – הפסקה קצרה לכל המפתח
-  if (allRateLimited) keyCooldown.set(keyId(ctx.key), Date.now() + 2 * 60 * 1000);
-  return fail(ctx, new AiError(
+  // כל המודלים נכשלו. אם כולם על מגבלה – הפסקה של דקה לכל המפתח
+  if (allRateLimited) keyCooldown.set(keyId(ctx.key), Date.now() + MIN);
+  return fail(ctx, st, task, new AiError(
     `כל מודלי Gemini לא זמינים כרגע – ממשיכים בינתיים בלי AI. (${tried.join(' | ')})`,
     { overloaded: !allRateLimited, rateLimited: allRateLimited },
   ));
 }
 
 // השגיאה האחרונה של כל מפתח – מוצגת באזור ההורים כדי שאפשר יהיה להבין מה קרה
-const lastErrors = new Map();
-function fail(ctx, err) {
-  lastErrors.set(keyId(ctx.key), { message: err.message, at: new Date().toISOString() });
-  console.warn(`[ai] call failed: ${err.message}`);
+function fail(ctx, st, task, err) {
+  st.lastError = { message: err.message, at: new Date().toISOString() };
+  logEvent(st, { task, model: '—', ok: false, ms: 0, error: `עבר למצב בלי AI: ${err.message.slice(0, 120)}` });
+  save(ctx.key, st);
+  console.warn(`[ai] ${task} failed: ${err.message}`);
   throw err;
 }
 
-export function lastError(ctx) {
-  return ctx?.key ? lastErrors.get(keyId(ctx.key)) || null : null;
+export async function lastError(ctx) {
+  return ctx?.key ? (await stateFor(ctx.key)).lastError || null : null;
+}
+
+/** יומן הפעולות האחרונות + המודלים שבהפסקה כרגע – לאזור ההורים */
+export async function aiLog(ctx) {
+  if (!ctx?.key) return { log: [], cooling: [], good: [], models: candidates || [] };
+  const st = await stateFor(ctx.key);
+  const now = Date.now();
+  const cooling = Object.entries(st.cool)
+    .filter(([, until]) => until > now)
+    .map(([model, until]) => ({ model, until: new Date(until).toISOString() }));
+  return { log: st.log, cooling, good: st.good, models: candidates || [] };
 }
 
 /**
@@ -244,6 +339,7 @@ export function lastError(ctx) {
  * מעדכן גם את ההפסקות: מודל שעבד חוזר לרשימה, מודל שנכשל נכנס להפסקה.
  */
 export async function testConnection(ctx) {
+  const st = await stateFor(ctx.key);
   const client = await getClient(ctx.key);
   const models = await getCandidates(client).catch((err) => { throw mapError(err); });
   const schema = z.object({ ok: z.boolean(), word: z.string() });
@@ -254,24 +350,28 @@ export async function testConnection(ctx) {
     try {
       const out = await callModel(client, model, { system: 'You are a connection test. Answer in Hebrew.', parts, schema });
       results.push({ model, ok: true, ms: Date.now() - t0, word: out.word });
-      modelCooldown.delete(mk(ctx.key, model));
-      if (!results.some((r, i) => r.ok && i < results.length - 1)) lastGood.set(keyId(ctx.key), model);
+      delete st.cool[model];
+      logEvent(st, { task: 'בדיקה', model, ok: true, ms: Date.now() - t0 });
     } catch (err) {
       results.push({ model, ok: false, ms: Date.now() - t0, error: err.message });
+      logEvent(st, { task: 'בדיקה', model, ok: false, ms: Date.now() - t0, error: err.message });
       if (err.badKey) break;
-      if (err.overloaded || err.rateLimited) coolModel(ctx.key, model, err);
+      if (err.coolMs) coolModel(st, model, err);
     }
   }
   const working = results.find((r) => r.ok) || null;
   if (working) {
+    st.good = results.filter((r) => r.ok).map((r) => r.model);
+    console.log(`[ai] connection test: working models: ${st.good.join(', ')}`);
     keyCooldown.delete(keyId(ctx.key));
-    lastErrors.delete(keyId(ctx.key));
+    st.lastError = null;
   }
-  return { working: working?.model || null, results };
+  save(ctx.key, st);
+  return { working: working?.model || null, good: st.good, results };
 }
 
 export function modelName(ctx) {
   const key = ctx?.key;
-  if (key && lastGood.get(keyId(key))) return lastGood.get(keyId(key));
-  return candidates?.[0] || FORCED_MODEL || '(auto)';
+  const good = key ? loaded.get(keyId(key))?.good?.[0] : null;
+  return good || candidates?.[0] || FORCED_MODEL || '(auto)';
 }
