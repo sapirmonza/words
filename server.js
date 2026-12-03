@@ -556,7 +556,8 @@ const port = process.env.PORT || 3000;
   await initDb();
   await initSecrets();
   await seedIfNeeded();
-  await repairForeignChars();
+  // תיקון טקסט ישן – לעולם לא מונע מהאתר לעלות
+  await repairForeignChars().catch((err) => console.error('[content] foreign-character repair failed:', err));
   app.listen(port, () => {
     console.log(`🏆 אלוף הכתיב running on http://localhost:${port}  (Google sign-in: ${GOOGLE_CLIENT_ID ? 'on' : 'off'}${DEV_LOGIN ? ', DEV_LOGIN on' : ''})`);
   });
