@@ -11,7 +11,7 @@ import {
   seedIfNeeded, getWordBank, generateWordsForCategory, nextStory, nextPrompt, rowToItem, getBankTips,
 } from './src/content.js';
 import { offlineCheckParagraph, offlineItem } from './src/offline.js';
-import { validateKey } from './src/providers.js';
+import { validateKey, testConnection, lastError } from './src/providers.js';
 import * as ai from './src/ai.js';
 import {
   GOOGLE_CLIENT_ID, DEV_LOGIN, initSecrets, loadSession, requireLogin, requireParent, requireChild,
@@ -186,6 +186,17 @@ app.put('/api/settings/gemini', requireParent, wrap(async (req, res) => {
 app.delete('/api/settings/gemini', requireParent, wrap(async (req, res) => {
   await query(`UPDATE accounts SET gemini_key_enc = NULL, gemini_key_hint = NULL WHERE id = $1`, [req.auth.account.id]);
   res.json({ ok: true });
+}));
+
+// בדיקת חיבור אמיתית למודל (קריאה קטנה אחת) – מחזירה את השגיאה המדויקת אם יש
+app.post('/api/settings/gemini/test', requireParent, wrap(async (req, res) => {
+  const ctx = aiCtx(req);
+  if (!ctx) return res.status(400).json({ error: 'אין מפתח Gemini שמור' });
+  try {
+    res.json(await testConnection(ctx));
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
 }));
 
 app.get('/api/settings', requireParent, wrap(async (req, res) => {
@@ -526,7 +537,7 @@ app.get('/api/parents/summary', requireParent, wrap(async (req, res) => {
     stats,
     bank: bank.rows,
     pool: pool.rows,
-    ai: { hasKey: Boolean(ctx), available: ai.aiAvailable(ctx), model: ctx ? ai.modelName() : null },
+    ai: { hasKey: Boolean(ctx), available: ai.aiAvailable(ctx), model: ctx ? ai.modelName() : null, lastError: lastError(ctx) },
   });
 }));
 

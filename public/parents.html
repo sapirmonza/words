@@ -139,7 +139,11 @@
                 <input id="gemini-key" type="password" autocomplete="off" placeholder="הדביקו כאן מפתח Gemini" />
                 <button class="btn-primary" onclick="saveKey(this)">שמירה ובדיקה</button>
             </div>
-            <button id="remove-key-btn" class="btn-danger hidden" onclick="removeKey(this)">הסרת המפתח</button>
+            <div class="row">
+                <button id="test-key-btn" class="btn-light hidden" onclick="testKey(this)">🧪 בדיקת חיבור למודל</button>
+                <button id="remove-key-btn" class="btn-danger hidden" onclick="removeKey(this)">הסרת המפתח</button>
+            </div>
+            <div id="gemini-test" class="result-line"></div>
         </div>
 
         <!-- התקדמות לפי ילד -->
@@ -302,6 +306,10 @@
             ? `<span class="ok">✓ Gemini מחובר</span> <span class="muted">(${esc(a.model || '')})</span>${a.available ? '' : ' <span class="warn">• כרגע בהפסקה בגלל מגבלת שימוש – עובדים בינתיים בלי AI</span>'}`
             : '<span class="muted">לא מחובר – עובדים במצב בלי AI ✓</span>';
         document.getElementById('remove-key-btn').classList.toggle('hidden', !a.hasKey);
+        document.getElementById('test-key-btn').classList.toggle('hidden', !a.hasKey);
+        document.getElementById('gemini-test').innerHTML = a.lastError
+            ? `<span class="warn">⚠️ שגיאה אחרונה מול Gemini (${new Date(a.lastError.at).toLocaleTimeString('he-IL')}):</span> <span class="muted" style="direction:ltr; unicode-bidi:plaintext;">${esc(a.lastError.message)}</span>`
+            : '';
     }
 
     async function saveKey(btn) {
@@ -317,6 +325,18 @@
             setTimeout(load, 800);
         } catch (e) {
             st.innerHTML = `<span class="warn">⚠️ ${esc(e.message)}</span>`;
+        } finally { btn.disabled = false; }
+    }
+
+    async function testKey(btn) {
+        const out = document.getElementById('gemini-test');
+        btn.disabled = true;
+        out.innerHTML = '<span class="spinner"></span> שולח שאלה קטנה למודל...';
+        try {
+            const r = await api('/api/settings/gemini/test', {});
+            out.innerHTML = `<span class="ok">✓ המודל ענה! (${esc(r.model)}, ${(r.ms / 1000).toFixed(1)} שניות) – "${esc(r.word)}"</span>`;
+        } catch (e) {
+            out.innerHTML = `<span class="warn">⚠️ המודל לא ענה:</span> <span class="muted" style="direction:ltr; unicode-bidi:plaintext;">${esc(e.message)}</span>`;
         } finally { btn.disabled = false; }
     }
 

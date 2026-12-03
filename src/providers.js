@@ -36,7 +36,12 @@ async function getClient(key) {
   const id = keyId(key);
   if (!clients.has(id)) {
     const { GoogleGenAI } = await import('@google/genai');
-    clients.set(id, new GoogleGenAI({ apiKey: key, ...(BASE_URL ? { httpOptions: { baseUrl: BASE_URL } } : {}) }));
+    // v1beta: שם נתמכים systemInstruction ו-responseJsonSchema (ב-v1 חלק מהם חסרים)
+    clients.set(id, new GoogleGenAI({
+      apiKey: key,
+      apiVersion: process.env.GEMINI_API_VERSION || 'v1beta',
+      ...(BASE_URL ? { httpOptions: { baseUrl: BASE_URL } } : {}),
+    }));
   }
   return clients.get(id);
 }
@@ -100,23 +105,67 @@ export async function callStructured({ system, content, schema }, ctx) {
   }
   const parts = (typeof content === 'string' ? [{ type: 'text', text: content }] : content)
     .map((c) => (c.type === 'image' ? { inlineData: { mimeType: c.mediaType, data: c.base64 } } : { text: c.text }));
-  let res;
-  try {
-    res = await client.models.generateContent({
-      model: pickedModel,
-      contents: [{ role: 'user', parts }],
-      config: { systemInstruction: system, responseMimeType: 'application/json', responseJsonSchema: toJsonSchema(schema) },
-    });
-  } catch (err) {
-    throw mapError(err, ctx.key);
+  const jsonSchema = toJsonSchema(schema);
+  const schemaText = `\n\nReturn ONLY a JSON object (no markdown) that matches this JSON Schema:\n${JSON.stringify(jsonSchema)}`;
+
+  // 3 ניסיונות, מהמדויק לגמיש: (1) סכמה מובנית, (2) סכמה בתוך ההנחיות, (3) הכול בתוך ההודעה.
+  // כך זה עובד גם אם גרסת ה-API או המודל לא תומכים באחד המנגנונים.
+  const strategies = [
+    () => ({ contents: [{ role: 'user', parts }], config: { systemInstruction: system, responseMimeType: 'application/json', responseJsonSchema: jsonSchema } }),
+    () => ({ contents: [{ role: 'user', parts }], config: { systemInstruction: system + schemaText, responseMimeType: 'application/json' } }),
+    () => ({ contents: [{ role: 'user', parts: [{ text: system + schemaText }, ...parts] }], config: { responseMimeType: 'application/json' } }),
+  ];
+  let lastErr = null;
+  for (const [i, build] of strategies.entries()) {
+    let res;
+    try {
+      res = await client.models.generateContent({ model: pickedModel, ...build() });
+    } catch (err) {
+      const mapped = mapError(err, ctx.key);
+      // מגבלה / מפתח לא תקין – אין טעם לנסות בדרך אחרת
+      if (mapped.rateLimited || mapped.badKey || ![400, 404].includes(err?.status)) return fail(ctx, mapped);
+      console.warn(`[ai] strategy ${i + 1} failed (${err.status}): ${String(err.message).slice(0, 300)}`);
+      lastErr = mapped;
+      continue;
+    }
+    const text = String(res.text || '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
+    if (!text) {
+      lastErr = new AiError(`Gemini returned an empty response (finishReason: ${res.candidates?.[0]?.finishReason || 'unknown'})`);
+      continue;
+    }
+    try {
+      const parsed = schema.parse(JSON.parse(text));
+      lastErrors.delete(keyId(ctx.key));
+      return parsed;
+    } catch (err) {
+      console.warn(`[ai] strategy ${i + 1}: unexpected JSON: ${String(err.message).slice(0, 300)}`);
+      lastErr = new AiError(`Gemini returned unexpected JSON: ${String(err.message).slice(0, 200)}`);
+    }
   }
-  const text = res.text;
-  if (!text) throw new AiError('Gemini returned an empty response (maybe blocked by safety filters)');
-  try {
-    return schema.parse(JSON.parse(text));
-  } catch (err) {
-    throw new AiError(`Gemini returned unexpected JSON: ${err.message}`);
-  }
+  return fail(ctx, lastErr || new AiError('Gemini call failed'));
+}
+
+// השגיאה האחרונה של כל מפתח – מוצגת באזור ההורים כדי שאפשר יהיה להבין מה קרה
+const lastErrors = new Map();
+function fail(ctx, err) {
+  lastErrors.set(keyId(ctx.key), { message: err.message, at: new Date().toISOString() });
+  console.warn(`[ai] call failed: ${err.message}`);
+  throw err;
+}
+
+export function lastError(ctx) {
+  return ctx?.key ? lastErrors.get(keyId(ctx.key)) || null : null;
+}
+
+/** בדיקת חיבור קטנה מאזור ההורים: קריאה אמיתית למודל עם תשובה מובנית */
+export async function testConnection(ctx) {
+  const t0 = Date.now();
+  const out = await callStructured({
+    system: 'You are a connection test. Answer in Hebrew.',
+    content: 'Return ok=true and the Hebrew word for "hello" in the field word.',
+    schema: z.object({ ok: z.boolean(), word: z.string() }),
+  }, ctx);
+  return { ok: out.ok, word: out.word, model: pickedModel, ms: Date.now() - t0 };
 }
 
 export function modelName() {
