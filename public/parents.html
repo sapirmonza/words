@@ -331,10 +331,19 @@
     async function testKey(btn) {
         const out = document.getElementById('gemini-test');
         btn.disabled = true;
-        out.innerHTML = '<span class="spinner"></span> שולח שאלה קטנה למודל...';
+        out.innerHTML = '<span class="spinner"></span> שולח שאלה קטנה לכל אחד מהמודלים... (עד דקה)';
         try {
             const r = await api('/api/settings/gemini/test', {});
-            out.innerHTML = `<span class="ok">✓ המודל ענה! (${esc(r.model)}, ${(r.ms / 1000).toFixed(1)} שניות) – "${esc(r.word)}"</span>`;
+            const rows = r.results.map(x => `
+                <div class="device" style="direction:ltr; justify-content:flex-start; gap:10px;">
+                    <span>${x.ok ? '✅' : '❌'}</span>
+                    <b>${esc(x.model)}</b>
+                    <span class="muted">${(x.ms / 1000).toFixed(1)}s</span>
+                    <span class="muted" style="unicode-bidi:plaintext;">${x.ok ? '"' + esc(x.word) + '"' : esc(x.error)}</span>
+                </div>`).join('');
+            out.innerHTML = (r.working
+                ? `<span class="ok">✓ יש מודל שעובד: ${esc(r.working)} – המשחק ישתמש בו</span>`
+                : '<span class="warn">⚠️ אף מודל לא ענה כרגע. המשחק ממשיך בלי AI ויחזור לנסות לבד.</span>') + rows;
         } catch (e) {
             out.innerHTML = `<span class="warn">⚠️ המודל לא ענה:</span> <span class="muted" style="direction:ltr; unicode-bidi:plaintext;">${esc(e.message)}</span>`;
         } finally { btn.disabled = false; }

@@ -97,7 +97,7 @@ app.get('/api/me', requireLogin, wrap(async (req, res) => {
     account: { email: account.email, name: account.name, picture: account.picture },
     child: child && { id: child.id, name: child.name, gender: child.gender, avatar: child.avatar },
     children,
-    ai: { hasKey: Boolean(account.geminiKeyEnc), available: ai.aiAvailable(aiCtx(req)), model: account.geminiKeyEnc ? ai.modelName() : null },
+    ai: { hasKey: Boolean(account.geminiKeyEnc), available: ai.aiAvailable(aiCtx(req)), model: account.geminiKeyEnc ? ai.modelName(aiCtx(req)) : null },
   });
 }));
 
@@ -200,7 +200,7 @@ app.post('/api/settings/gemini/test', requireParent, wrap(async (req, res) => {
 }));
 
 app.get('/api/settings', requireParent, wrap(async (req, res) => {
-  res.json({ gemini: { hasKey: Boolean(req.auth.account.geminiKeyEnc), hint: req.auth.account.geminiKeyHint, model: ai.modelName() } });
+  res.json({ gemini: { hasKey: Boolean(req.auth.account.geminiKeyEnc), hint: req.auth.account.geminiKeyHint, model: ai.modelName(aiCtx(req)) } });
 }));
 
 // ---------------------------------------------------------------------------
@@ -537,7 +537,7 @@ app.get('/api/parents/summary', requireParent, wrap(async (req, res) => {
     stats,
     bank: bank.rows,
     pool: pool.rows,
-    ai: { hasKey: Boolean(ctx), available: ai.aiAvailable(ctx), model: ctx ? ai.modelName() : null, lastError: lastError(ctx) },
+    ai: { hasKey: Boolean(ctx), available: ai.aiAvailable(ctx), model: ctx ? ai.modelName(ctx) : null, lastError: lastError(ctx) },
   });
 }));
 
