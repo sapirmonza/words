@@ -5,6 +5,7 @@ export const CATEGORIES = {
   qk: { name: 'הצליל הקופי (ק / כּ)', letters: ['ק', 'כ'], desc: 'ק לעומת כּ (דגושה)' },
   bv: { name: 'צליל V (ב / ו)', letters: ['ב', 'ו'], desc: 'ב (רפה) לעומת ו / וו' },
   tt: { name: "אותיות ת' ו-ט' (ת / ט)", letters: ['ת', 'ט'], desc: 'ת לעומת ט' },
+  ss: { name: 'הצליל השורק (שׂ / ס)', letters: ['ש', 'ס'], desc: 'שׂ (שין שמאלית, נשמעת כמו ס) לעומת ס' },
 };
 
 const FINAL_TO_BASE = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
@@ -15,6 +16,8 @@ const CONFUSION_GROUPS = [
   { cat: 'qk', chars: ['ק'] },
   { cat: 'bv', chars: ['ב', 'ו'] },
   { cat: 'kh', chars: ['כ'] },
+  // ש בדרך כלל נשמעת sh, לכן רק ס מסמנת את הקבוצה הזו כשמנחשים
+  { cat: 'ss', chars: ['ס'] },
 ];
 
 export function letterAt(word, idx) {

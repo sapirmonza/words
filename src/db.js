@@ -153,6 +153,53 @@ async function migrate() {
     // "התיקון שלי": מילה יוצאת מהרשימה רק אחרי הצלחות בכמה ימים שונים
     `ALTER TABLE mistakes ADD COLUMN IF NOT EXISTS correct_days JSONB NOT NULL DEFAULT '[]'::jsonb`,
     `ALTER TABLE mistakes ADD COLUMN IF NOT EXISTS hard_ok BOOLEAN NOT NULL DEFAULT false`,
+
+    // עולם המשחק: התקדמות כללית של הילד (מפה, חנות, חיה, שיאים...) + פעילות יומית
+    `ALTER TABLE children ADD COLUMN IF NOT EXISTS meta JSONB NOT NULL DEFAULT '{}'::jsonb`,
+    `CREATE TABLE IF NOT EXISTS activity (
+      child_id INT NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+      day TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (child_id, day, kind)
+    )`,
+    // פרסים מההורים (ערב פיצה = 300 כוכבים) ובקשות של הילדים
+    `CREATE TABLE IF NOT EXISTS reward_items (
+      id SERIAL PRIMARY KEY,
+      account_id INT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      price INT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`,
+    `CREATE TABLE IF NOT EXISTS reward_requests (
+      id SERIAL PRIMARY KEY,
+      child_id INT NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+      item_id INT,
+      title TEXT NOT NULL,
+      price INT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      decided_at TIMESTAMPTZ
+    )`,
+    // אתגר חבר בקוד
+    `CREATE TABLE IF NOT EXISTS challenges (
+      code TEXT PRIMARY KEY,
+      code_key TEXT NOT NULL UNIQUE,
+      creator_child_id INT REFERENCES children(id) ON DELETE CASCADE,
+      mode TEXT NOT NULL,
+      items JSONB NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`,
+    `CREATE TABLE IF NOT EXISTS challenge_results (
+      code TEXT NOT NULL REFERENCES challenges(code) ON DELETE CASCADE,
+      child_id INT NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+      score INT NOT NULL,
+      total INT NOT NULL,
+      ms INT NOT NULL,
+      reactions JSONB NOT NULL DEFAULT '[]'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (code, child_id)
+    )`,
   ];
   for (const s of statements) await query(s);
 }

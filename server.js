@@ -13,6 +13,7 @@ import {
 import { offlineCheckParagraph, offlineItem } from './src/offline.js';
 import { validateKey, testConnection, lastError, aiLog } from './src/providers.js';
 import * as ai from './src/ai.js';
+import { registerGameRoutes, recordActivity } from './src/game.js';
 import {
   GOOGLE_CLIENT_ID, DEV_LOGIN, initSecrets, loadSession, requireLogin, requireParent, requireChild,
   verifyGoogleCredential, isEmailAllowed, upsertAccount, createSession, destroySession,
@@ -531,6 +532,7 @@ app.post('/api/check-paragraph', requireChild, wrap(async (req, res) => {
       else stars = PARAGRAPH_REWARD_STARS;
     }
   }
+  await recordActivity(child.id, 'writer');
   let totalStars = child.stars;
   if (stars) {
     const { rows } = await query(`UPDATE children SET stars = stars + $1 WHERE id = $2 RETURNING stars`, [stars, child.id]);
@@ -599,6 +601,11 @@ app.get('/api/parents/summary', requireParent, wrap(async (req, res) => {
     ai: { hasKey: Boolean(ctx), available: ai.aiAvailable(ctx), model: ctx ? ai.modelName(ctx) : null, lastError: aiLastError },
   });
 }));
+
+// עולם המשחק (מפה, חנות, אלבום, אתגרים, סיכום שבועי...) – src/game.js
+registerGameRoutes(app, {
+  wrap, aiCtx, requireChild, requireParent, upsertMistake, saveParagraphMistake, findBankItem, getMistakes,
+});
 
 // ---------------------------------------------------------------------------
 app.use(express.static(path.join(here, 'public'), { extensions: ['html'] }));

@@ -1354,6 +1354,7 @@
         }
     </style>
     <link rel="stylesheet" href="extra.css">
+    <link rel="stylesheet" href="features.css">
 </head>
 <body>
 
@@ -1515,24 +1516,29 @@
     <main class="app-shell">
 
         <!-- ==================== מסך 1: מסך הבית ==================== -->
-        <section id="menu-screen" style="display: flex; flex-direction: column; gap: 12px;">
-            <header class="top-bar">
-                <div class="stars-pill">
-                    <span class="stars-icon">⭐</span>
-                    <div>
-                        <span class="stars-label">הכוכבים שלי</span>
-                        <span id="total-stars-display" class="stars-value">0</span>
-                    </div>
-                </div>
+        <section id="menu-screen" class="hub-screen">
+            <header class="hub-top">
                 <button id="profile-badge" class="profile-badge" onclick="openProfileMenu()"><span id="profile-avatar">🦁</span><span id="profile-name"></span></button>
-                <div id="total-bank-badge" class="bank-badge">מאגר 630+ מילים 📚</div>
-                <button id="sound-toggle-menu" class="icon-btn" onclick="toggleSound()" aria-label="הפעל או השתק צליל">🔊</button>
+                <div class="hub-chips">
+                    <button class="hub-chip" onclick="openWeek()" aria-label="הרצף שלי">🔥 <span id="hub-streak">0</span></button>
+                    <div class="hub-chip hub-stars"><span>⭐</span><span id="total-stars-display">0</span></div>
+                    <a href="/parents" id="parents-link" class="hub-chip hidden" aria-label="אזור הורים">👨‍👩‍👦</a>
+                    <button id="sound-toggle-menu" class="hub-chip" onclick="toggleSound()" aria-label="הפעל או השתק צליל">🔊</button>
+                </div>
             </header>
 
-            <div class="hero-header">
-                <h1 class="hero-title">אלוף הכתיב! 🏆</h1>
-                <p id="menu-subtitle" class="hero-subtitle">רמת קושי וקטגוריה – ומתחילים!</p>
-            </div>
+            <!-- עולם המשחק: חנוכה, משימת היום וכל המצבים – במסך אחד בלי גלילה (features.js) -->
+            <div id="home-extras"></div>
+        </section>
+
+        <!-- ==================== מסך 1ב: אלוף הכתיב – תרגול מילים לפי קבוצות ==================== -->
+        <section id="practice-screen" class="hidden practice-screen">
+            <header class="game-top-bar">
+                <button class="btn-home" onclick="showMenu()">🏠 בית</button>
+                <h2 class="fx-title">✏️ אלוף הכתיב</h2>
+                <div id="total-bank-badge" class="bank-badge">מאגר מילים 📚</div>
+            </header>
+            <p id="menu-subtitle" class="hero-subtitle">רמת קושי וקטגוריה – ומתחילים!</p>
 
             <!-- מתג בחירת רמת קושי -->
             <div class="difficulty-switch" role="group" aria-label="בחירת רמת קושי">
@@ -1631,6 +1637,18 @@
                     </div>
                 </button>
 
+                <!-- שׂ / ס -->
+                <button class="cat-card" onclick="startGame('ss')">
+                    <div class="cat-card-top">
+                        <span class="cat-letters-badge badge-ss">שׂ / ס</span>
+                        <span id="count-ss" class="cat-count">70</span>
+                    </div>
+                    <div>
+                        <div class="cat-title">הצליל השורק</div>
+                        <div class="cat-examples">שמחה, משחק, סוס, כיסא</div>
+                    </div>
+                </button>
+
                 <!-- מיקס אלופים -->
                 <button class="cat-card cat-card-mix" onclick="startGame('mix')">
                     <div class="cat-card-top">
@@ -1639,35 +1657,11 @@
                     </div>
                     <div>
                         <div class="cat-title">מיקס אלופים</div>
-                        <div class="cat-examples">שילוב מכל 5 הקטגוריות</div>
+                        <div class="cat-examples">שילוב מכל 6 הקבוצות</div>
                     </div>
                 </button>
             </div>
 
-            <!-- אזור 2: אימון פסקאות -->
-            <div class="section-heading" style="margin-top: 2px;">
-                <span>📖 אימון פסקאות (הגהה וכתיבת סיפור)</span>
-            </div>
-
-            <div class="paragraph-modes-grid">
-                <button class="para-mode-card para-detective-card" onclick="startDetectiveMode()">
-                    <span class="para-icon-pill">🕵️ מצב 1 • הגהה</span>
-                    <div>
-                        <div class="para-card-title">בלש פסקאות (עריכת סיפור)</div>
-                        <div class="para-card-desc">למצוא ולתקן 3–4 שגיאות כתיב שמסתתרות בתוך הסיפור!</div>
-                    </div>
-                </button>
-
-                <button class="para-mode-card para-writer-card" onclick="startWriterMode()">
-                    <span class="para-icon-pill">📝 מצב 2 • יצירה</span>
-                    <div>
-                        <div class="para-card-title">כתיבת פסקה חופשית</div>
-                        <div class="para-card-desc">לכתוב סיפור קצר, לבדוק את הכתיב ולשלוח להורים!</div>
-                    </div>
-                </button>
-            </div>
-
-            <a href="/parents" id="parents-link" class="parents-link">👨‍👩‍👦 אזור הורים – ילדים, מכשירים, Gemini והתקדמות</a>
         </section>
 
         <!-- ==================== מסך 2: תרגול מילים (קל + אלופים) ==================== -->
@@ -1860,5 +1854,6 @@
     </main>
 
     <script src="app.js"></script>
+    <script src="features.js"></script>
 </body>
 </html>

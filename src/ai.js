@@ -125,7 +125,7 @@ export async function generateWords({ category, count = 20, exclude = [] }, ctx)
     system: `You create Hebrew spelling practice items for ${childOf(ctx)} in Israel.
 Every Hebrew word and sentence you write must be spelled 100% correctly according to the Hebrew Academy full spelling rules (כתיב מלא), without niqqud.`,
     content: `Create ${ask} NEW practice words for the confusion group: ${cat.name} – ${cat.desc}.
-Each word must contain at least one of these letters at a spot where a child could confuse it with the other letters of the group: ${cat.letters.join(', ')}.
+Each word must contain at least one of these letters at a spot where a child could confuse it with the other letters of the group: ${cat.letters.join(', ')}.${category === 'ss' ? ' For ש, use ONLY a sin (שׂ, sounds like s, e.g. שמחה, שמלה, משחק) – never a shin (sh).' : ''}
 
 Requirements per item:
 - "word": a common everyday Hebrew word a 4th–5th grader knows and uses (nouns, verbs, adjectives; varied topics: school, sport, nature, food, home, feelings, technology, animals). No niqqud, no prefixes attached (write כיתה, not בכיתה).
@@ -274,7 +274,7 @@ If a word is unreadable, skip it rather than guess. If there are no mistakes, re
 const EnrichSchema = z.object({
   items: z.array(z.object({
     word: z.string(),
-    category: z.enum(['ahe', 'kh', 'qk', 'bv', 'tt']),
+    category: z.enum(['ahe', 'kh', 'qk', 'bv', 'tt', 'ss']),
     missingIndex: z.number().int(),
     context: z.string(),
     tip: z.string(),
@@ -292,7 +292,7 @@ export async function enrichWords(words, ctx) {
 ${words.join('\n')}
 
 - "word": exactly as given.
-- "category": the confusion group of its trickiest letter: ahe (א/ע/ה), kh (כ/ח – including final ך), qk (ק/כּ), bv (ב/ו), tt (ת/ט).
+- "category": the confusion group of its trickiest letter: ahe (א/ע/ה), kh (כ/ח – including final ך), qk (ק/כּ), bv (ב/ו), tt (ת/ט), ss (שׂ/ס – only when the ש is a sin that sounds like ס, or the word has ס).
 - "missingIndex": 0-based index of that tricky letter in the word.
 - "context": a short fun Hebrew sentence with an emoji, where the word is replaced by ___ .
 - "tip": a short Hebrew memory tip (max ~15 words).`,

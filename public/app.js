@@ -44,8 +44,8 @@ function debounce(fn, ms) {
 // -------------------------------------------------------------------------
 // 1. מאגר המילים (נטען מהשרת)
 // -------------------------------------------------------------------------
-const CATEGORY_KEYS = ['ahe', 'kh', 'qk', 'bv', 'tt'];
-const WORD_BANK = { ahe: [], kh: [], qk: [], bv: [], tt: [] };
+const CATEGORY_KEYS = ['ahe', 'kh', 'qk', 'bv', 'tt', 'ss'];
+const WORD_BANK = { ahe: [], kh: [], qk: [], bv: [], tt: [], ss: [] };
 let ALL_WORDS_FLAT = [];
 
 const CATEGORY_NAMES = {
@@ -54,6 +54,7 @@ const CATEGORY_NAMES = {
     qk: "הצליל הקופי (ק / כּ)",
     bv: "צליל V (ב / ו)",
     tt: "אותיות ת' ו-ט' (ת / ט)",
+    ss: "הצליל השורק (שׂ / ס)",
     mix: "מיקס אלופים 🌟",
     corrections: "🎯 התיקון שלי"
 };
@@ -678,7 +679,8 @@ function initAudio() {
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
 }
 
-function playSound(type) {
+// level: כמה תשובות נכונות ברצף – הצליל עולה בטון ככל שהרצף גדל (קומבו אש)
+function playSound(type, level = 0) {
     if (!soundEnabled) return;
     initAudio();
     if (!audioCtx) return;
@@ -690,10 +692,11 @@ function playSound(type) {
     gain.connect(audioCtx.destination);
 
     if (type === 'correct') {
+        const up = 1 + Math.min(level, 10) * 0.05;
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(523.25, now);
-        osc.frequency.setValueAtTime(659.25, now + 0.08);
-        osc.frequency.setValueAtTime(783.99, now + 0.16);
+        osc.frequency.setValueAtTime(523.25 * up, now);
+        osc.frequency.setValueAtTime(659.25 * up, now + 0.08);
+        osc.frequency.setValueAtTime(783.99 * up, now + 0.16);
         gain.gain.setValueAtTime(0.18, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
         osc.start(now);
@@ -741,9 +744,9 @@ function toggleSound() {
 // 7. ניווט בין מסכים + לוגיקת תרגול מילים (קל ואלופים)
 // -------------------------------------------------------------------------
 function hideAllScreens() {
-    ['menu-screen', 'game-screen', 'detective-screen', 'writer-screen', 'summary-screen'].forEach(id => {
-        document.getElementById(id).classList.add('hidden');
-    });
+    // כל המסכים, כולל המסכים החדשים של features.js
+    document.querySelectorAll('.app-shell > section').forEach(s => s.classList.add('hidden'));
+    window.scrollTo(0, 0);
 }
 
 function shuffleArray(arr) {
@@ -778,12 +781,17 @@ function pickPrioritizedQuestions(pool, bucketKey, count) {
     return shuffleArray(selected);
 }
 
-function startGame(category) {
+// opts.keepFx: סבב מיוחד של features.js (קרב בוס, אתגר חבר) שממשיך להאזין לתשובות
+function startGame(category, opts = {}) {
     initAudio();
     clearTimeout(autoAdvanceTimer);
+    if (!opts.keepFx) window.fxRound = null;
     currentCategory = category;
 
-    if (category === 'corrections') {
+    if (category === 'custom') {
+        roundQuestions = (opts.items || []).map(enrichItem);
+        CATEGORY_NAMES.custom = opts.label || '🎮 סבב מיוחד';
+    } else if (category === 'corrections') {
         if (savedMistakes.length === 0) {
             showToast('🌟 אין מילים לתיקון! עברנו למיקס אלופים.');
             currentCategory = 'mix';
@@ -798,7 +806,7 @@ function startGame(category) {
 
     if (currentCategory === 'mix') {
         roundQuestions = pickPrioritizedQuestions(ALL_WORDS_FLAT, 'mix', 10);
-    } else if (currentCategory !== 'corrections') {
+    } else if (currentCategory !== 'corrections' && currentCategory !== 'custom') {
         roundQuestions = pickPrioritizedQuestions(WORD_BANK[currentCategory], currentCategory, 10);
     }
 
@@ -822,6 +830,7 @@ function startGame(category) {
     document.getElementById('total-questions').textContent = roundQuestions.length;
     document.getElementById('game-stars-count').textContent = totalStars;
     document.getElementById('streak-count').textContent = '0';
+    showCombo(0);
 
     renderQuestion();
 }
@@ -1011,13 +1020,15 @@ function finalizeQuestionOutcome(q, isCorrect) {
     recordAttempt(q, isCorrect);
 
     if (isCorrect) {
-        playSound('correct');
         score++;
         streak++;
+        playSound('correct', streak);
 
         const baseStars = (currentDifficulty === 'hard') ? 2 : 1;
         const streakBonus = (streak % 3 === 0) ? 1 : 0;
-        const earned = baseStars + streakBonus;
+        // קומבו אש: מ-5 תשובות נכונות ברצף – כל הכוכבים כפולים
+        const earned = (baseStars + streakBonus) * (streak >= COMBO_AT ? 2 : 1);
+        showCombo(streak);
 
         roundStarsEarned += earned;
         addStars(earned);
@@ -1044,6 +1055,7 @@ function finalizeQuestionOutcome(q, isCorrect) {
         playSound('wrong');
         streak = 0;
         document.getElementById('streak-count').textContent = '0';
+        showCombo(0);
 
         card.classList.remove('anim-pop', 'anim-shake');
         void card.offsetWidth;
@@ -1062,16 +1074,45 @@ function finalizeQuestionOutcome(q, isCorrect) {
         document.getElementById('feedback-title').innerHTML = `כמעט! המילה הנכונה היא: <span class="correct-highlight">${escapeHtml(q.word)}</span>`;
         document.getElementById('feedback-tip').textContent = '💡 טיפ: ' + q.tip;
     }
+
+    if (window.fxRound && window.fxRound.onAnswer) window.fxRound.onAnswer(q, isCorrect);
+}
+
+// ---- קומבו אש: האש גדלה עם הרצף, וב-5 ברצף מתחיל x2 ----
+const COMBO_AT = 5;
+function showCombo(n) {
+    const pill = document.getElementById('streak-count').parentElement;
+    pill.classList.toggle('combo-warm', n >= 3 && n < COMBO_AT);
+    pill.classList.toggle('combo-hot', n >= COMBO_AT);
+    if (n >= COMBO_AT && n % COMBO_AT === 0) {
+        const card = document.getElementById('word-card');
+        const pop = document.createElement('div');
+        pop.className = 'combo-pop';
+        pop.textContent = n === COMBO_AT ? '🔥 קומבו! כוכבים x2' : `🔥 ${n} ברצף!`;
+        card.appendChild(pop);
+        setTimeout(() => pop.remove(), 1400);
+        try { if (navigator.vibrate) navigator.vibrate(n >= 10 ? [60, 40, 60] : 60); } catch (e) {}
+    }
 }
 
 function nextQuestion() {
     clearTimeout(autoAdvanceTimer);
+    // קרב בוס יכול להסתיים לפני שנגמרו השאלות (ניצחון / נגמרו הלבבות)
+    if (window.fxRound && window.fxRound.isOver && window.fxRound.isOver()) {
+        window.fxRound.finish();
+        return;
+    }
     currentQuestionIndex++;
     if (currentQuestionIndex < roundQuestions.length) renderQuestion();
     else showSummary();
 }
 
 function showSummary() {
+    if (window.fxRound && window.fxRound.finish) {
+        window.fxRound.finish();
+        return;
+    }
+    apiQuiet('/api/activity', { body: { kind: currentCategory === 'corrections' ? 'corrections' : 'game' } });
     hideAllScreens();
     document.getElementById('summary-screen').classList.remove('hidden');
 
@@ -1252,8 +1293,8 @@ function onDetectiveWordClick(idx) {
 }
 
 // בונה פריט תרגול מתוך תיקון בסיפור: האות החסרה = האות שבה הייתה הטעות
-const CONFUSION_SETS = [['א', 'ע', 'ה'], ['ק', 'כ'], ['כ', 'ח'], ['ב', 'ו'], ['ת', 'ט']];
-const SET_TO_CAT = ['ahe', 'qk', 'kh', 'bv', 'tt'];
+const CONFUSION_SETS = [['א', 'ע', 'ה'], ['ק', 'כ'], ['כ', 'ח'], ['ב', 'ו'], ['ת', 'ט'], ['ש', 'ס']];
+const SET_TO_CAT = ['ahe', 'qk', 'kh', 'bv', 'tt', 'ss'];
 function itemFromFix(fix, storyTitle) {
     const { wrong, correct } = fix;
     let missingIndex = 0;
@@ -1317,6 +1358,7 @@ function submitDetectiveFix() {
 
         if (detectiveState.fixedCount === detectiveState.totalFixes && !detectiveState.completed) {
             detectiveState.completed = true;
+            apiQuiet('/api/activity', { body: { kind: 'detective' } });
             playSound('victory');
             launchConfetti();
             const champ = g('אלוף', 'אלופה');
@@ -1642,9 +1684,11 @@ function showMenu() {
         if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     } catch (e) {}
 
+    window.fxRound = null;
     hideAllScreens();
     document.getElementById('menu-screen').classList.remove('hidden');
     initMenuCounts();
+    if (window.renderHome) window.renderHome();
 }
 
 function escapeHtml(str) {

@@ -116,6 +116,26 @@
             <div class="muted">📱 <b>חיבור הטלפון של הילד:</b> לוחצים "חבר מכשיר", ובטלפון של הילד פותחים את האתר ומקלידים את הקוד (תקף ל-15 דקות). המכשיר יישאר מחובר. לילד אין צורך בחשבון Google.</div>
         </div>
 
+        <!-- סיכום שבועי -->
+        <div class="card hidden" id="weekly-card">
+            <h2>📅 הסיכום השבועי</h2>
+            <div class="tabs" id="weekly-tabs"></div>
+            <div id="weekly"></div>
+        </div>
+
+        <!-- פרסים מהבית -->
+        <div class="card hidden" id="rewards-card">
+            <h2>🎁 פרסים מהבית</h2>
+            <div class="muted">פרסים שהילדים יכולים "לקנות" בכוכבים בחנות של המשחק. כל בקשה מחכה לאישור שלכם; אם לא מאשרים – הכוכבים חוזרים לילד.</div>
+            <div id="reward-requests"></div>
+            <div id="reward-items" style="display:flex; flex-direction:column; gap:6px;"></div>
+            <div class="row">
+                <input id="reward-title" type="text" maxlength="60" placeholder="למשל: ערב פיצה, חצי שעה מחשב" />
+                <input id="reward-price" type="text" inputmode="numeric" maxlength="4" placeholder="כוכבים" style="flex:0 0 96px; min-width:0;" />
+                <button class="btn-primary" onclick="addReward(this)">➕ הוספה</button>
+            </div>
+        </div>
+
         <div class="card">
             <h2>📱 מכשירים מחוברים</h2>
             <div id="devices"></div>
@@ -230,6 +250,136 @@
         renderProgress();
         renderBank();
         loadDevices();
+        loadWeekly();
+        loadRewards();
+    }
+
+    // ---------------- סיכום שבועי ----------------
+    let weekly = null;
+    async function loadWeekly() {
+        const card = document.getElementById('weekly-card');
+        card.classList.toggle('hidden', !selectedChild);
+        if (!selectedChild) return;
+        document.getElementById('weekly-tabs').innerHTML = summary.children.length > 1
+            ? summary.children.map(c => `<button class="tab ${c.id === selectedChild ? 'active' : ''}" onclick="selectChild(${c.id})">${esc(c.avatar)} ${esc(c.name)}</button>`).join('')
+            : '';
+        const box = document.getElementById('weekly');
+        box.innerHTML = '<span class="spinner"></span>';
+        try {
+            weekly = await api(`/api/parents/weekly?child=${selectedChild}`);
+        } catch (e) {
+            box.innerHTML = `<span class="warn">⚠️ ${esc(e.message)}</span>`;
+            return;
+        }
+        const w = weekly;
+        const fmt = (d) => d.split('-').reverse().slice(0, 2).join('.');
+        const cats = w.categories.map(c => {
+            const tag = c.cat === w.improved ? `<span class="ok">↑ עלה מ-${c.prevPct}%</span>` : c.cat === w.hardest && c.pct < 80 ? '<span class="warn">עדיין קשה</span>' : '';
+            return `<div class="cat-row">
+                <span class="cat-name">${esc(c.letters)} ${tag}</span>
+                <span class="cat-pct" style="color:${color(c.pct)}">${c.pct == null ? '—' : c.pct + '%'} <span class="muted">(${c.total})</span></span>
+                <div class="bar"><div style="width:${c.pct || 0}%; background:${color(c.pct)}"></div></div>
+            </div>`;
+        }).join('');
+        const goal = w.goal;
+        const goalHtml = goal
+            ? `<div class="row" style="justify-content:space-between;"><span><b>היעד:</b> ${goal.days} ימי תרגול = ${esc(goal.reward)}</span>
+                ${w.daysPracticed >= goal.days ? '<span class="ok">✓ הושג!</span>' : `<span class="muted">${w.daysPracticed}/${goal.days}</span>`}</div>`
+            : '<div class="muted">אפשר לקבוע יעד שבועי (למשל: 5 ימי תרגול = בחירת ארוחת שישי).</div>';
+        box.innerHTML = `
+            <div class="muted">מ-${fmt(w.from)} עד ${fmt(w.to)}</div>
+            <div class="stats">
+                <div class="stat"><b>${w.daysPracticed}/7</b><span>ימי תרגול</span></div>
+                <div class="stat"><b>${w.wordsPracticed}</b><span>מילים תורגלו</span></div>
+                <div class="stat"><b>${w.learned.length}</b><span>מילים נלמדו</span></div>
+            </div>
+            ${w.learned.length ? `<div><b>נלמדו השבוע:</b><div class="chips" style="margin-top:6px;">${w.learned.map(x => `<span class="chip mastered" style="text-decoration:none;">${esc(x)}</span>`).join('')}</div></div>` : ''}
+            <div style="display:flex; flex-direction:column; gap:8px;"><b>דיוק השבוע לפי סוג טעות</b>${cats}</div>
+            ${w.talk ? `<div class="note">💬 <b>רעיון לשיחה:</b> ${esc(w.talk)}</div>` : ''}
+            <div class="card" style="box-shadow:none; border:2px solid #e2e8f0; padding:10px;">
+                ${goalHtml}
+                <div class="row">
+                    <input id="goal-reward" type="text" maxlength="60" placeholder="הפרס (למשל: בחירת ארוחת שישי)" value="${goal ? esc(goal.reward) : ''}" />
+                    <select id="goal-days" style="min-height:44px; border:2px solid #c7d2fe; border-radius:12px; font-family:inherit; font-size:1rem; padding:0 8px;">
+                        ${[3, 4, 5, 6, 7].map(n => `<option value="${n}" ${(goal ? goal.days : 5) === n ? 'selected' : ''}>${n} ימים</option>`).join('')}
+                    </select>
+                    <button class="btn-light" onclick="saveGoal(this)">שמירת יעד</button>
+                </div>
+            </div>
+            <button class="btn-primary" style="background:#059669;" onclick="shareWeekly()">📲 שליחת הסיכום בוואטסאפ</button>`;
+    }
+
+    async function saveGoal(btn) {
+        btn.disabled = true;
+        try {
+            await api('/api/parents/goal', { childId: selectedChild, reward: document.getElementById('goal-reward').value, days: document.getElementById('goal-days').value }, 'PUT');
+            await loadWeekly();
+        } catch (e) { alert(e.message); } finally { btn.disabled = false; }
+    }
+
+    function shareWeekly() {
+        const w = weekly;
+        if (!w) return;
+        const lines = [
+            `🏆 *אלוף הכתיב – השבוע של ${w.child.name}*`,
+            `📅 ${w.daysPracticed} ימי תרגול · ${w.wordsPracticed} מילים תורגלו · ${w.learned.length} מילים נלמדו`,
+            w.learned.length ? `✅ נלמדו: ${w.learned.slice(0, 12).join(', ')}` : '',
+            ...w.categories.filter(c => c.pct != null).map(c => `${c.letters}: ${c.pct}%${c.cat === w.improved ? ` (עלה מ-${c.prevPct}%)` : ''}`),
+            w.goal ? `🎯 יעד: ${w.goal.days} ימים = ${w.goal.reward} (${w.daysPracticed >= w.goal.days ? 'הושג!' : `${w.daysPracticed}/${w.goal.days}`})` : '',
+        ].filter(Boolean).join('\n');
+        if (navigator.share) navigator.share({ title: 'סיכום שבועי – אלוף הכתיב', text: lines }).catch(() => {});
+        else window.open(`https://wa.me/?text=${encodeURIComponent(lines)}`, '_blank');
+    }
+
+    // ---------------- פרסים מהבית ----------------
+    async function loadRewards() {
+        const card = document.getElementById('rewards-card');
+        card.classList.toggle('hidden', !summary.children.length);
+        if (!summary.children.length) return;
+        let r;
+        try { r = await api('/api/parents/rewards'); } catch (e) { return; }
+        const st = { approved: '✅ אושר', declined: '↩️ לא אושר' };
+        const pending = r.requests.filter(q => q.status === 'pending');
+        const done = r.requests.filter(q => q.status !== 'pending').slice(0, 5);
+        document.getElementById('reward-requests').innerHTML = (pending.length
+            ? `<b>בקשות שמחכות לכם:</b>` + pending.map(q => `<div class="device">
+                <span>${esc(q.child_name)} מבקש/ת: <b>${esc(q.title)}</b> <span class="muted">(${q.price} ⭐)</span></span>
+                <span class="row" style="flex-wrap:nowrap;">
+                    <button class="btn-primary btn-sm" onclick="decideReward(${q.id}, 'approve', this)">אישור</button>
+                    <button class="btn-danger btn-sm" onclick="decideReward(${q.id}, 'decline', this)">לא עכשיו</button>
+                </span></div>`).join('')
+            : '') + (done.length ? `<div class="muted" style="margin-top:6px;">${done.map(q => `${esc(q.child_name)}: ${esc(q.title)} – ${st[q.status] || q.status}`).join(' · ')}</div>` : '');
+        document.getElementById('reward-items').innerHTML = r.items.length
+            ? r.items.map(it => `<div class="device"><span><b>${esc(it.title)}</b> <span class="muted">${it.price} ⭐</span></span>
+                <button class="btn-danger btn-sm" onclick="removeReward(${it.id})">🗑️</button></div>`).join('')
+            : '<div class="muted">עוד לא הוגדרו פרסים.</div>';
+    }
+
+    async function addReward(btn) {
+        const title = document.getElementById('reward-title').value.trim();
+        const price = parseInt(document.getElementById('reward-price').value, 10);
+        if (!title || !price) return alert('צריך שם לפרס ומספר כוכבים');
+        btn.disabled = true;
+        try {
+            await api('/api/parents/rewards', { title, price });
+            document.getElementById('reward-title').value = '';
+            document.getElementById('reward-price').value = '';
+            await loadRewards();
+        } catch (e) { alert(e.message); } finally { btn.disabled = false; }
+    }
+
+    async function removeReward(id) {
+        if (!confirm('להסיר את הפרס? בקשות שכבר נשלחו לא יימחקו.')) return;
+        await api(`/api/parents/rewards/${id}`, null, 'DELETE');
+        loadRewards();
+    }
+
+    async function decideReward(id, action, btn) {
+        btn.disabled = true;
+        try {
+            await api(`/api/parents/rewards/requests/${id}`, { action });
+            await load(); // גם הכוכבים של הילד מתעדכנים
+        } catch (e) { alert(e.message); btn.disabled = false; }
     }
 
     function renderChildren() {

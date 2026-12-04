@@ -1,0 +1,498 @@
+/* =========================================================================
+   עולם המשחק – עיצוב למסכים של features.js
+   ========================================================================= */
+
+/* ---- ערכות רקע מהחנות ---- */
+body.theme-night { --bg-gradient: linear-gradient(160deg, #020617 0%, #0f172a 55%, #020617 100%); }
+body.theme-space { --bg-gradient: radial-gradient(circle at 20% 15%, #4c1d95 0%, #1e1b4b 35%, #0b0820 100%); }
+body.theme-ocean { --bg-gradient: linear-gradient(165deg, #075985 0%, #0e7490 50%, #164e63 100%); }
+body.theme-candy { --bg-gradient: linear-gradient(160deg, #db2777 0%, #9333ea 55%, #6d28d9 100%); }
+body[class*="theme-"] { background: var(--bg-gradient); background-attachment: fixed; }
+
+/* ---- בסיס ---- */
+.fx-screen { display: flex; flex-direction: column; gap: 12px; }
+.fx-top .fx-title { font-size: 1.05rem; font-weight: 900; color: #fff; text-align: center; flex: 1; }
+.fx-card {
+    background: #fff;
+    border-radius: 20px;
+    padding: 14px;
+    box-shadow: 0 4px 0 rgba(15, 23, 42, 0.18);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    color: #0f172a;
+}
+.fx-card h2 { font-size: 1.3rem; font-weight: 900; }
+.fx-card h3 { font-size: 1.1rem; font-weight: 900; }
+.fx-center { align-items: center; text-align: center; justify-content: center; }
+.fx-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fx-card.fx-row { flex-direction: row; }
+.fx-muted { color: #475569; }
+.fx-small { font-size: 0.84rem; }
+.fx-big { font-size: 1.6rem; font-weight: 900; }
+.fx-huge { font-size: 2.8rem; font-weight: 900; line-height: 1.1; }
+.fx-sub-title { font-weight: 900; font-size: 0.9rem; margin-top: 6px; }
+.fx-result p { line-height: 1.55; }
+.fx-go { margin-inline-start: auto; color: #4f46e5; font-weight: 900; }
+
+.fx-btn {
+    background: #4f46e5;
+    color: #fff;
+    font-weight: 800;
+    font-size: 0.95rem;
+    border-radius: 14px;
+    padding: 10px 16px;
+    min-height: 44px;
+    box-shadow: 0 3px 0 #3730a3;
+}
+.fx-btn:disabled { opacity: 0.55; }
+.fx-btn-big { width: 100%; font-size: 1.1rem; min-height: 52px; }
+.fx-btn-light { background: #eef2ff; color: #3730a3; box-shadow: 0 3px 0 #c7d2fe; }
+.fx-btn-gold { background: #fbbf24; color: #422006; box-shadow: 0 3px 0 #d97706; }
+.fx-btn-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.fx-link { background: none; color: #4f46e5; font-weight: 800; font-size: 0.85rem; padding: 6px; }
+.fx-pill { background: #f1f5f9; color: #475569; border-radius: 999px; padding: 6px 12px; font-weight: 800; font-size: 0.85rem; }
+
+.fx-bar { height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+.fx-bar > div { height: 100%; background: linear-gradient(90deg, #10b981, #34d399); border-radius: 999px; transition: width 0.4s; }
+
+.fx-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fx-chip { background: #f1f5f9; border-radius: 10px; padding: 6px 12px; font-weight: 800; font-size: 1rem; }
+.fx-chip.ok { background: #dcfce7; color: #166534; }
+.fx-chip.bad { background: #ffe4e6; color: #9f1239; }
+.fx-chip.empty { border: 2px dashed #cbd5e1; background: #fff; color: #94a3b8; }
+
+.fx-inline { display: flex; gap: 8px; }
+.fx-input, .fx-textarea {
+    flex: 1;
+    border: 2px solid #c7d2fe;
+    border-radius: 14px;
+    padding: 10px 12px;
+    font-size: 1.15rem;
+    min-height: 48px;
+    width: 100%;
+    color: #0f172a;
+}
+.fx-input:focus, .fx-textarea:focus { outline: none; border-color: #4f46e5; }
+.fx-textarea { resize: none; line-height: 1.5; }
+
+.fx-tabs { display: flex; gap: 6px; }
+.fx-tabs-scroll { overflow-x: auto; padding-bottom: 2px; }
+.fx-tab {
+    flex: 1;
+    white-space: nowrap;
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+    border-radius: 12px;
+    padding: 10px 10px;
+    font-weight: 800;
+    font-size: 0.85rem;
+    min-height: 44px;
+}
+.fx-tab.active { background: #fff; color: #1e1b4b; }
+
+/* ---- מסך הבית ---- */
+#home-extras { display: flex; flex-direction: column; gap: 12px; }
+#home-extras:empty { display: none; }
+.fx-hanukkah {
+    display: flex; align-items: center; gap: 12px;
+    background: linear-gradient(120deg, #1d4ed8, #1e3a8a);
+    color: #fff; border-radius: 18px; padding: 12px 14px; text-align: right;
+    border: 2px solid #fbbf24;
+}
+.fx-hanukkah .fx-go { color: #fde68a; }
+.fx-hanukkah-icon { font-size: 2rem; }
+.fx-task {
+    display: flex; align-items: center; gap: 10px;
+    background: #f8fafc; border-radius: 14px; padding: 10px 12px;
+    font-size: 1rem; font-weight: 700; color: #0f172a; text-align: right; min-height: 48px;
+}
+.fx-task.done { background: #f0fdf4; color: #64748b; }
+.fx-task.done .fx-task-label { text-decoration: line-through; }
+.fx-check {
+    width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+    border: 3px solid #c7d2fe; display: flex; align-items: center; justify-content: center;
+    font-weight: 900; color: #fff; font-size: 0.9rem;
+}
+.fx-task.done .fx-check { background: #10b981; border-color: #10b981; }
+.fx-chest-got { background: #fef3c7; border-radius: 12px; padding: 10px; font-weight: 800; color: #78350f; text-align: center; }
+.fx-week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.fx-day { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 0.8rem; font-weight: 800; color: #64748b; }
+.fx-dot {
+    width: 34px; height: 34px; border-radius: 50%; background: #f1f5f9;
+    display: flex; align-items: center; justify-content: center; font-size: 1rem;
+}
+.fx-day.done .fx-dot { background: #ffedd5; }
+.fx-day.freeze .fx-dot { background: #e0f2fe; }
+.fx-day.is-today { color: #4f46e5; }
+.fx-day.is-today .fx-dot { box-shadow: 0 0 0 3px #4f46e5; }
+.fx-day.future .fx-dot { background: #f8fafc; border: 2px dashed #e2e8f0; }
+.fx-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.fx-tile {
+    background: #fff; border-radius: 18px; padding: 12px; min-height: 86px;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: right;
+    box-shadow: 0 4px 0 #cbd5e1;
+}
+.fx-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.fx-tile-icon { font-size: 1.7rem; }
+.fx-tile-label { font-weight: 900; font-size: 1rem; color: #1e1b4b; }
+.fx-tile-sub { font-size: 0.78rem; color: #64748b; font-weight: 700; }
+
+/* ---- מפה וקרב בוס ---- */
+.fx-map { display: flex; flex-direction: column; gap: 10px; position: relative; }
+.fx-island {
+    display: flex; align-items: center; gap: 12px; width: 88%;
+    background: rgba(255, 255, 255, 0.12); border: 2px solid rgba(255, 255, 255, 0.2);
+    border-radius: 22px; padding: 10px 12px; color: #fff; text-align: right;
+}
+.fx-island.left { align-self: flex-end; }
+.fx-island.right { align-self: flex-start; }
+.fx-island.current { background: rgba(251, 191, 36, 0.18); border-color: #fbbf24; box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.25); }
+.fx-island.done { background: rgba(16, 185, 129, 0.2); border-color: #34d399; }
+.fx-island.locked { opacity: 0.6; }
+.fx-island-pic { flex-shrink: 0; display: flex; }
+.fx-island-lock { font-size: 2.2rem; width: 66px; text-align: center; }
+.fx-island-text { display: flex; flex-direction: column; gap: 2px; }
+.fx-island-text strong { font-size: 1.1rem; }
+.fx-island-text span { font-size: 0.84rem; color: #e0e7ff; }
+#boss-panel { margin-bottom: 0; }
+.fx-boss {
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(15, 23, 42, 0.45); border: 2px solid rgba(255, 255, 255, 0.2);
+    border-radius: 18px; padding: 8px 12px; color: #fff;
+}
+.fx-boss-info { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.fx-hp { height: 14px; background: rgba(0, 0, 0, 0.35); border-radius: 999px; overflow: hidden; }
+.fx-hp > div { height: 100%; background: linear-gradient(90deg, #fb7185, #f43f5e); border-radius: 999px; transition: width 0.35s; }
+.fx-boss.is-hit .fx-boss-pic { animation: shakeX 0.4s ease-in-out; filter: brightness(1.6); }
+.fx-boss.is-laugh .fx-boss-pic { animation: popIn 0.4s ease-out; }
+.fx-defeated { filter: grayscale(0.8); transform: rotate(-12deg); opacity: 0.8; }
+
+/* ---- חנוכה ---- */
+.fx-hanukkah-card { background: linear-gradient(180deg, #1e3a8a, #1e40af); color: #fff; }
+.fx-hanukkah-card .fx-muted { color: #c7d2fe; }
+.fx-menorah { display: flex; align-items: flex-end; gap: 8px; height: 110px; padding-top: 30px; }
+.fx-candle { width: 14px; height: 46px; background: #e0e7ff; border-radius: 3px; position: relative; opacity: 0.45; }
+.fx-candle.lit { opacity: 1; background: #fff; }
+.fx-candle.shamash { height: 66px; }
+.fx-candle.lit::before {
+    content: ''; position: absolute; left: 50%; top: -24px; transform: translateX(-50%);
+    width: 12px; height: 20px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+    background: radial-gradient(circle at 50% 70%, #fff7ae, #fbbf24 55%, #f97316);
+    animation: flicker 1.4s infinite alternate;
+}
+@keyframes flicker { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.12) rotate(3deg); } }
+.fx-menorah-base { width: 220px; height: 12px; background: #fbbf24; border-radius: 6px; }
+.fx-dreidel { flex-direction: row; align-items: center; gap: 16px; }
+.fx-dreidel-icon {
+    width: 76px; height: 76px; border-radius: 18px 18px 50% 50%; background: #7c3aed;
+    display: flex; align-items: center; justify-content: center; color: #fff; font-size: 2.2rem; font-weight: 900;
+    animation: popIn 0.5s ease-out;
+}
+
+/* ---- חנות וחיה ---- */
+.fx-pet-card { flex-direction: row; align-items: center; gap: 12px; }
+.fx-pet { position: relative; width: 96px; height: 96px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.fx-pet-body { font-size: 64px; line-height: 1; }
+.fx-pet-hat { position: absolute; top: -8px; font-size: 36px; }
+.fx-pet-hat.glasses { top: 26px; font-size: 32px; }
+.fx-pet.sleeping .fx-pet-body { filter: grayscale(0.6); }
+.fx-pet-zzz { position: absolute; top: 0; left: 0; font-size: 26px; }
+.fx-pet-info { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.fx-shop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.fx-item {
+    border: 2px solid #e2e8f0; border-radius: 16px; padding: 10px;
+    display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+}
+.fx-item.on { border-color: #10b981; background: #f0fdf4; }
+.fx-item-icon { font-size: 2.2rem; }
+.fx-item-name { font-weight: 800; font-size: 0.92rem; }
+.fx-item .fx-btn { width: 100%; }
+.fx-reward { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid #f1f5f9; }
+.fx-reward.small { font-size: 0.9rem; }
+
+/* ---- אלבום ---- */
+.fx-album-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.fx-acard {
+    min-height: 112px; border-radius: 14px; background: #fff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    padding: 6px; text-align: center; box-shadow: 0 3px 0 rgba(15, 23, 42, 0.18);
+}
+.fx-acard strong { font-size: 1.15rem; font-weight: 900; color: #0f172a; word-break: break-word; }
+.fx-acard span { font-size: 0.7rem; font-weight: 800; color: #64748b; }
+.fx-acard-icon { font-size: 1.2rem !important; }
+.fx-acard.gold { background: #fef3c7; border: 3px solid #f59e0b; }
+.fx-acard.gold span { color: #78350f; }
+.fx-acard.rare { background: #ede9fe; border: 3px solid #8b5cf6; }
+.fx-acard.rare span { color: #5b21b6; }
+.fx-acard.almost { background: rgba(255, 255, 255, 0.12); border: 2px dashed #a5b4fc; box-shadow: none; }
+.fx-acard.almost strong { color: #c7d2fe; }
+.fx-acard.almost span { color: #fde68a; }
+.fx-acard.locked { background: rgba(255, 255, 255, 0.08); box-shadow: none; }
+.fx-acard.locked strong { color: rgba(199, 210, 254, 0.5); }
+.fx-acard.boss { background: #ede9fe; }
+
+/* ---- סבב בזק ---- */
+.fx-speed-top { display: flex; align-items: center; justify-content: space-around; gap: 10px; color: #fff; }
+.fx-speed-top .fx-card { color: #0f172a; }
+.fx-timer {
+    --p: 100%;
+    width: 84px; height: 84px; border-radius: 50%;
+    background: conic-gradient(#fbbf24 var(--p), rgba(255, 255, 255, 0.15) 0);
+    display: flex; align-items: center; justify-content: center;
+}
+.fx-timer span {
+    width: 64px; height: 64px; border-radius: 50%; background: #1e1b4b;
+    display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 900; color: #fff;
+}
+.fx-speed-stage { display: flex; justify-content: center; padding: 10px 0; }
+.fx-speed-card {
+    width: 100%; max-width: 320px; min-height: 200px; background: #fff; border-radius: 26px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.3); touch-action: pan-y; user-select: none;
+    transition: transform 0.15s;
+}
+.fx-speed-card.right { animation: popIn 0.25s ease-out; }
+.fx-speed-card.wrong { background: #ffe4e6; }
+.fx-speed-word { font-size: 3rem; font-weight: 900; color: #0f172a; }
+.fx-speed-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fx-speed-yes, .fx-speed-no { min-height: 70px; border-radius: 20px; font-size: 1.35rem; font-weight: 900; color: #fff; }
+.fx-speed-yes { background: #059669; box-shadow: 0 4px 0 #047857; }
+.fx-speed-no { background: #e11d48; box-shadow: 0 4px 0 #be123c; }
+
+/* ---- הכתבה ---- */
+.fx-dict-play { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 8px 0; }
+.fx-play {
+    width: 104px; height: 104px; border-radius: 50%; background: #4f46e5; color: #fff; font-size: 2.6rem;
+    box-shadow: 0 0 0 10px rgba(129, 140, 248, 0.3);
+}
+
+/* ---- שורשים ---- */
+.fx-root { display: flex; align-items: center; gap: 8px; direction: rtl; }
+.fx-root span {
+    width: 62px; height: 70px; border-radius: 16px; background: #fbbf24; color: #1e1b4b;
+    display: flex; align-items: center; justify-content: center; font-size: 2.2rem; font-weight: 900;
+    box-shadow: 0 4px 0 #d97706;
+}
+.fx-root i { color: #94a3b8; font-style: normal; font-weight: 900; }
+.fx-q { color: #4f46e5; letter-spacing: 2px; }
+.fx-letter {
+    min-width: 72px; min-height: 60px; border-radius: 16px; background: #eef2ff; color: #1e1b4b;
+    font-size: 1.8rem; font-weight: 900; box-shadow: 0 3px 0 #c7d2fe;
+}
+.fx-letter.wrong { background: #ffe4e6; }
+
+/* ---- אתגר חבר ---- */
+.fx-code { font-size: 1.2rem; color: #4338ca; }
+.fx-code-big {
+    font-size: 2.2rem; font-weight: 900; color: #4338ca; border: 3px dashed #818cf8;
+    border-radius: 16px; padding: 6px 20px;
+}
+.fx-result-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-top: 1px solid #f1f5f9; flex-wrap: wrap; }
+.fx-result-row.me { background: #eef2ff; border-radius: 12px; }
+.fx-rank { width: 28px; text-align: center; font-weight: 900; }
+.fx-reacts { display: flex; gap: 4px; }
+.fx-reacts button { width: 40px; height: 40px; border-radius: 12px; background: #f1f5f9; font-size: 1.2rem; }
+
+@media (max-width: 380px) {
+    .fx-huge { font-size: 2.3rem; }
+    .fx-speed-word { font-size: 2.4rem; }
+    .fx-root span { width: 52px; height: 60px; font-size: 1.9rem; }
+}
+
+/* ---- המפה החדשה: שביל עם איים, הכול במסך אחד ---- */
+.fx-mapbox {
+    position: relative;
+    border-radius: 24px;
+    overflow: hidden;
+    background:
+        radial-gradient(circle at 15% 20%, rgba(255, 255, 255, 0.08) 0 2px, transparent 3px) 0 0 / 38px 38px,
+        radial-gradient(ellipse at 50% 0%, #1e6fa8 0%, #134e7c 45%, #0c3557 100%);
+    border: 2px solid rgba(255, 255, 255, 0.15);
+}
+.fx-map-path { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fx-map-path .trail { fill: none; stroke: rgba(255, 255, 255, 0.45); stroke-width: 4; stroke-dasharray: 2 10; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.fx-map-path .trail.done { stroke: #fbbf24; stroke-dasharray: none; stroke-width: 5; opacity: 0.85; }
+.fx-map-chip {
+    position: absolute; top: 10px; right: 10px; z-index: 2;
+    background: rgba(15, 23, 42, 0.55); color: #fff; border-radius: 999px; padding: 5px 12px;
+    font-size: 0.78rem; font-weight: 800;
+}
+.fx-node {
+    position: absolute; transform: translate(-50%, -50%); z-index: 1;
+    display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; padding: 0;
+}
+.fx-node-pic {
+    position: relative; width: 58px; height: 58px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 40% 35%, #fde68a 0%, #f2c46d 55%, #b9873a 100%);
+    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25);
+}
+.fx-node.locked .fx-node-pic { background: radial-gradient(circle at 40% 35%, #94a3b8, #475569); opacity: 0.8; }
+.fx-node.done .fx-node-pic { background: radial-gradient(circle at 40% 35%, #86efac, #22c55e 60%, #15803d); }
+.fx-node.current .fx-node-pic { width: 66px; height: 66px; box-shadow: 0 0 0 5px rgba(251, 191, 36, 0.55), 0 4px 0 rgba(0, 0, 0, 0.25); animation: nodePulse 1.6s ease-in-out infinite; }
+.fx-node.castle .fx-node-pic { width: 70px; height: 70px; background: radial-gradient(circle at 40% 35%, #fca5a5, #b91c1c); }
+.fx-node.castle.locked .fx-node-pic { background: radial-gradient(circle at 40% 35%, #94a3b8, #334155); }
+.fx-node.castle.done .fx-node-pic { background: radial-gradient(circle at 40% 35%, #fde68a, #f59e0b); }
+.fx-node.sel .fx-node-pic { outline: 4px solid #fff; outline-offset: 2px; }
+.fx-node-emoji { font-size: 2.1rem; line-height: 1; }
+.fx-node-emoji.small { font-size: 1.5rem; }
+.fx-node-check {
+    position: absolute; bottom: -4px; left: -4px; width: 22px; height: 22px; border-radius: 50%;
+    background: #fff; color: #15803d; font-weight: 900; font-size: 0.8rem;
+    display: flex; align-items: center; justify-content: center;
+}
+.fx-node-label {
+    background: rgba(15, 23, 42, 0.6); color: #fff; border-radius: 999px; padding: 1px 8px;
+    font-size: 0.72rem; font-weight: 800; white-space: nowrap;
+}
+@keyframes nodePulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+.fx-mapsheet { flex-direction: row; align-items: center; gap: 12px; }
+.fx-mapsheet-pic { flex-shrink: 0; width: 74px; display: flex; justify-content: center; }
+.fx-mapsheet-info { display: flex; flex-direction: column; gap: 3px; }
+.fx-mapsheet-info strong { font-size: 1.15rem; }
+
+/* ---- קבוצת שׂ/ס במסך הבית ---- */
+.badge-ss { background: #ccfbf1; color: #0f766e; }
+.cat-card-mix { grid-column: 1 / -1; min-height: 0; }
+
+/* ---- קומבו אש ---- */
+#word-card { position: relative; }
+.combo-warm { color: #fdba74; font-weight: 900; transition: transform 0.2s; transform: scale(1.12); display: inline-block; }
+.combo-hot {
+    color: #fff; font-weight: 900; display: inline-block; transform: scale(1.25);
+    background: linear-gradient(90deg, #f97316, #ef4444); border-radius: 999px; padding: 0 10px;
+    animation: comboGlow 0.9s ease-in-out infinite alternate;
+}
+@keyframes comboGlow { from { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.7); } to { box-shadow: 0 0 14px 4px rgba(249, 115, 22, 0.55); } }
+.combo-pop {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    background: linear-gradient(90deg, #f97316, #ef4444); color: #fff; font-weight: 900; font-size: 1.15rem;
+    padding: 8px 18px; border-radius: 999px; white-space: nowrap; z-index: 5;
+    animation: comboPop 1.4s ease-out forwards; pointer-events: none;
+}
+@keyframes comboPop {
+    0% { opacity: 0; transform: translate(-50%, 10px) scale(0.6); }
+    20% { opacity: 1; transform: translate(-50%, 0) scale(1.1); }
+    80% { opacity: 1; transform: translate(-50%, -6px) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -20px) scale(0.95); }
+}
+
+/* =========================================================================
+   מסך הבית: מסך אחד בלי גלילה, כמו במשחקי מובייל
+   הרשת ממלאת בדיוק את הגובה שנשאר
+   ========================================================================= */
+.hub-screen {
+    display: flex; flex-direction: column; gap: 10px;
+    height: calc(100vh - 44px);
+    height: calc(100dvh - 44px);
+    min-height: 520px;
+}
+.hub-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hub-chips { display: flex; gap: 6px; }
+.hub-chip {
+    min-width: 44px; height: 44px; padding: 0 10px; border-radius: 14px;
+    background: rgba(255, 255, 255, 0.16); color: #fff; font-weight: 900; font-size: 1rem;
+    display: flex; align-items: center; justify-content: center; gap: 4px; text-decoration: none;
+}
+.hub-stars { color: #fde047; }
+#home-extras { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+
+.hub-hanukkah {
+    display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+    background: linear-gradient(120deg, #1d4ed8, #1e3a8a); border: 2px solid #fbbf24;
+    color: #fff; border-radius: 16px; padding: 8px 12px; font-size: 0.92rem; min-height: 44px;
+}
+.hub-hanukkah span:not(.fx-go) { color: #c7d2fe; font-size: 0.82rem; }
+.hub-hanukkah .fx-go { color: #fde68a; }
+
+.hub-mission { flex-shrink: 0; background: #fff; border-radius: 20px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.hub-mission-top { display: flex; align-items: center; gap: 8px; color: #1e1b4b; }
+.hub-mission-count { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 2px 10px; font-weight: 900; font-size: 0.85rem; }
+.hub-chest { margin-inline-start: auto; font-size: 1.2rem; opacity: 0.45; }
+.hub-chest.got { opacity: 1; font-size: 0.9rem; font-weight: 900; color: #b45309; }
+.hub-chest.ready {
+    opacity: 1; background: #fbbf24; color: #422006; font-weight: 900; font-size: 0.9rem;
+    border-radius: 12px; padding: 6px 12px; min-height: 36px; animation: nodePulse 1.2s ease-in-out infinite;
+}
+.hub-tasks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.hub-task {
+    background: #eef2ff; border-radius: 12px; padding: 6px 4px; min-height: 52px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    color: #1e1b4b; font-weight: 800; font-size: 0.8rem;
+}
+.hub-task-icon { font-size: 1.25rem; line-height: 1; }
+.hub-task.done { background: #dcfce7; color: #166534; }
+
+.hub-grid {
+    flex: 1; min-height: 0;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+}
+.hub-tile {
+    position: relative; min-height: 0; padding: 4px;
+    background: #fff; border-radius: 18px; box-shadow: 0 4px 0 #c7d2fe;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+}
+.hub-tile.main { background: linear-gradient(160deg, #fde047, #f59e0b); box-shadow: 0 4px 0 #b45309; }
+.hub-tile-icon { font-size: clamp(1.5rem, 5.2vh, 2.3rem); line-height: 1; }
+.hub-tile-label { font-weight: 900; font-size: 0.82rem; color: #1e1b4b; text-align: center; line-height: 1.15; }
+.hub-badge {
+    position: absolute; top: 6px; left: 6px; min-width: 22px; height: 22px; padding: 0 6px;
+    background: #ef4444; color: #fff; border-radius: 999px; font-size: 0.75rem; font-weight: 900;
+    display: flex; align-items: center; justify-content: center;
+}
+.hub-pet { position: absolute; top: 4px; left: 6px; font-size: 1.1rem; }
+
+/* מסכים קטנים במיוחד: הכול קצת יותר צפוף */
+@media (max-height: 700px) {
+    .hub-task { min-height: 44px; font-size: 0.74rem; }
+    .hub-task-icon { font-size: 1.05rem; }
+    .hub-tile-label { font-size: 0.74rem; }
+    .hub-grid { gap: 6px; }
+}
+
+/* ---- "אלוף הכתיב": התרגול הקלאסי במסך משלו ---- */
+.practice-screen { display: flex; flex-direction: column; gap: 10px; }
+.practice-screen .hero-subtitle { text-align: center; color: #e0e7ff; font-weight: 700; }
+@media (max-height: 760px) {
+    .practice-screen .cat-examples { display: none; }
+    .practice-screen .cat-card { min-height: 74px; }
+}
+
+/* ---- חלון קטן (השבוע שלי) ---- */
+.fx-modal {
+    position: fixed; inset: 0; z-index: 1400; background: rgba(15, 23, 42, 0.6);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.fx-modal-card { width: 100%; max-width: 400px; animation: popIn 0.25s ease-out; }
+
+/* "אלוף הכתיב" במסך אחד: רמת קושי + 7 קבוצות האותיות שממלאות את הגובה.
+   "התיקון שלי" ו"מהמחברת" כבר נמצאים כריבועים במסך הבית */
+.practice-screen { height: calc(100vh - 44px); height: calc(100dvh - 44px); min-height: 500px; }
+.practice-screen .bank-badge,
+.practice-screen .hero-subtitle,
+.practice-screen .corrections-card,
+.practice-screen .section-heading { display: none; }
+.practice-screen .game-top-bar { flex-shrink: 0; }
+.practice-screen .difficulty-switch { flex-shrink: 0; }
+.practice-screen .categories-grid {
+    flex: 1; min-height: 0;
+    grid-template-rows: repeat(4, minmax(0, 1fr));
+}
+.practice-screen .cat-card { min-height: 0; padding: 10px 12px; justify-content: center; }
+.practice-screen .cat-card-mix { flex-direction: row; align-items: center; justify-content: space-between; }
+@media (max-height: 700px) {
+    .practice-screen .cat-examples { display: none; }
+    .practice-screen .diff-sub { display: none; }
+}
+
+/* המפה במסך קטן: כרטיס הבוס צפוף יותר */
+@media (max-height: 700px) {
+    .fx-node-pic { width: 50px; height: 50px; }
+    .fx-node.current .fx-node-pic { width: 56px; height: 56px; }
+    .fx-node.castle .fx-node-pic { width: 58px; height: 58px; }
+    .fx-mapsheet { padding: 10px; gap: 8px; }
+    .fx-mapsheet-pic svg { width: 52px; height: 52px; }
+    .fx-mapsheet-info .fx-small { font-size: 0.76rem; }
+}

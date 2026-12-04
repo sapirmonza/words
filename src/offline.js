@@ -252,10 +252,14 @@ function isAmbiguous(word, i, letters) {
   return letters.some((l) => l !== right && isCorrect(fixFinals(word.slice(0, i) + l + word.slice(i + 1))));
 }
 
+// בקבוצת שׂ/ס בלי ניקוד אי אפשר לדעת אם ש היא שׂ או שׁ – לכן מחפשים רק ס
+const targetLetters = (category) => (category === 'ss' ? ['ס'] : CATEGORIES[category].letters);
+
 export function bestMissingIndex(word, category) {
   const letters = CATEGORIES[category].letters;
+  const targets = targetLetters(category);
   const positions = [];
-  for (let i = 0; i < word.length; i++) if (letters.includes(letterAt(word, i))) positions.push(i);
+  for (let i = 0; i < word.length; i++) if (targets.includes(letterAt(word, i))) positions.push(i);
   return positions.find((i) => !isAmbiguous(word, i, letters)) ?? null;
 }
 
@@ -286,7 +290,7 @@ export function autoWords(category, count, exclude) {
   const pool = shuffle([...COMMON], rng())
     .filter((w) => w.length >= 3 && w.length <= 8 && !ex.has(w) && /^[א-ת]+$/.test(w))
     .filter((w) => stripPrefix(w) === w && isCorrect(w))
-    .filter((w) => w.split('').some((ch, i) => letters.includes(letterAt(w, i))));
+    .filter((w) => w.split('').some((ch, i) => targetLetters(category).includes(letterAt(w, i))));
   const out = [];
   for (const word of pool) {
     if (out.length >= count) break;
