@@ -213,8 +213,17 @@ app.get('/api/settings', requireParent, wrap(async (req, res) => {
 // ---------------------------------------------------------------------------
 async function getMistakes(childId) {
   const { rows } = await query(`SELECT * FROM mistakes WHERE child_id = $1 AND mastered = false ORDER BY updated_at DESC`, [childId]);
-  return rows.map((r) => ({ ...rowToItem(r), source: r.source, timesFailed: r.times_failed }));
+  return rows.map((r) => ({
+    ...rowToItem(r), source: r.source, timesFailed: r.times_failed,
+    correctDays: Array.isArray(r.correct_days) ? r.correct_days : [], hardOk: r.hard_ok,
+  }));
 }
+
+// יום לפי שעון ישראל ("2026-12-04")
+const israelDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
+
+// מילה נחשבת "נלמדה" אחרי הצלחה ב-2 ימים שונים (לפחות פעם אחת במצב אלופים), או ב-3 ימים שונים
+const isMastered = (days, hardOk) => (days >= 2 && hardOk) || days >= 3;
 
 app.get('/api/state', requireChild, wrap(async (req, res) => {
   const c = req.auth.child;
@@ -241,6 +250,8 @@ async function upsertMistake(childId, item, source, { countFailure = true } = {}
      ON CONFLICT (child_id, word) DO UPDATE SET
        times_failed = mistakes.times_failed + $9,
        mastered = false,
+       correct_days = CASE WHEN $9 > 0 THEN '[]'::jsonb ELSE mistakes.correct_days END,
+       hard_ok = CASE WHEN $9 > 0 THEN false ELSE mistakes.hard_ok END,
        context = EXCLUDED.context,
        tip = EXCLUDED.tip,
        updated_at = now()
@@ -263,12 +274,26 @@ app.post('/api/mistakes', requireChild, wrap(async (req, res) => {
   res.json({ added, mistakes: await getMistakes(req.auth.child.id) });
 }));
 
-app.post('/api/mistakes/master', requireChild, wrap(async (req, res) => {
-  const { rowCount } = await query(
-    `UPDATE mistakes SET mastered = true, updated_at = now() WHERE child_id = $1 AND word = $2 AND mastered = false`,
-    [req.auth.child.id, req.body?.word],
+// הילד צדק במילה מ"התיקון שלי": סופרים את היום, ומוציאים אותה רק כשהיא באמת נלמדה
+// (/master נשאר בשביל לשונית פתוחה עם גרסה ישנה של המשחק)
+app.post(['/api/mistakes/correct', '/api/mistakes/master'], requireChild, wrap(async (req, res) => {
+  const { rows: [m] } = await query(
+    `SELECT id, correct_days, hard_ok FROM mistakes WHERE child_id = $1 AND word = $2 AND mastered = false`,
+    [req.auth.child.id, String(req.body?.word || '')],
   );
-  res.json({ mastered: rowCount > 0 });
+  if (!m) return res.json({ found: false });
+  const days = Array.isArray(m.correct_days) ? m.correct_days : [];
+  const today = israelDay();
+  if (!days.includes(today)) days.push(today);
+  const hardOk = m.hard_ok || req.body?.mode === 'hard';
+  const mastered = isMastered(days.length, hardOk);
+  await query(
+    `UPDATE mistakes SET correct_days = $1, hard_ok = $2, mastered = $3,
+       updated_at = CASE WHEN $3 THEN now() ELSE updated_at END
+     WHERE id = $4`,
+    [JSON.stringify(days), hardOk, mastered, m.id],
+  );
+  res.json({ found: true, mastered, days: days.length, hardOk });
 }));
 
 app.delete('/api/mistakes/:word', requireChild, wrap(async (req, res) => {
@@ -457,6 +482,9 @@ async function saveParagraphMistake(childId, text, m, allMistakes = []) {
   }, 'paragraph');
 }
 
+const PARAGRAPH_REWARD_WORDS = 20;
+const PARAGRAPH_REWARD_STARS = 5;
+
 app.post('/api/check-paragraph', requireChild, wrap(async (req, res) => {
   const text = String(req.body?.text || '').trim().slice(0, 3000);
   const prompt = String(req.body?.prompt || '').slice(0, 300);
@@ -485,13 +513,38 @@ app.post('/api/check-paragraph', requireChild, wrap(async (req, res) => {
   }
 
   const missingTargets = targetWords.filter((tw) => !text.includes(tw));
-  const stars = result.isClean && missingTargets.length === 0 ? 5 : 0;
+
+  // כוכבים על פסקה מושלמת – רק על פסקה באמת (מספיק מילים), ולא שוב על אותו טקסט / אותו נושא באותו יום
+  let stars = 0;
+  let rewardNote = null;
+  if (result.isClean && missingTargets.length === 0) {
+    const wordCount = text.split(/\s+/).filter(Boolean).length;
+    if (wordCount < PARAGRAPH_REWARD_WORDS) {
+      rewardNote = 'short';
+    } else {
+      const { rows: dup } = await query(
+        `SELECT 1 FROM paragraphs WHERE child_id = $1 AND stars > 0
+           AND (raw_text = $2 OR (prompt = $3 AND created_at > now() - interval '20 hours')) LIMIT 1`,
+        [child.id, text, prompt],
+      );
+      if (dup.length) rewardNote = 'repeat';
+      else stars = PARAGRAPH_REWARD_STARS;
+    }
+  }
+  let totalStars = child.stars;
+  if (stars) {
+    const { rows } = await query(`UPDATE children SET stars = stars + $1 WHERE id = $2 RETURNING stars`, [stars, child.id]);
+    totalStars = rows[0].stars;
+  }
   await query(
     `INSERT INTO paragraphs (child_id, prompt, target_words, raw_text, corrected_text, mistakes, feedback, stars)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [child.id, prompt, JSON.stringify(targetWords), text, result.correctedText, JSON.stringify(result.mistakes), result.encouragement, stars],
   );
-  res.json({ ...result, missingTargets, starsEligible: stars, newlySaved, mistakesList: await getMistakes(child.id) });
+  res.json({
+    ...result, missingTargets, starsAwarded: stars, rewardNote, rewardWords: PARAGRAPH_REWARD_WORDS, totalStars,
+    newlySaved, mistakesList: await getMistakes(child.id),
+  });
 }));
 
 // הילד אישר הצעה מסוג "כדאי לבדוק" (למשל מעוד -> מאוד) – שומרים אותה כשגיאה לתרגול

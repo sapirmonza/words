@@ -350,9 +350,10 @@ function homophoneHints(text, tokens) {
   return hints;
 }
 
-const ENCOURAGE_CLEAN = [
-  'פסקה מעולה, בלי שגיאות כתיב! 🌟', 'וואו, כתבת בלי אף טעות! 🏆', 'כל המילים כתובות נכון – אלוף! ⭐',
-];
+const ENCOURAGE_CLEAN = {
+  girl: ['פסקה מעולה, בלי שגיאות כתיב! 🌟', 'וואו, כתבת בלי אף טעות! 🏆', 'כל המילים כתובות נכון – אלופה! ⭐'],
+  boy: ['פסקה מעולה, בלי שגיאות כתיב! 🌟', 'וואו, כתבת בלי אף טעות! 🏆', 'כל המילים כתובות נכון – אלוף! ⭐'],
+};
 const ENCOURAGE_FIX = {
   girl: ['כתבת פסקה יפה! בואי נתקן כמה מילים קטנות:', 'רעיון מגניב! נשארו רק כמה תיקונים קטנים:', 'כמעט מושלם! בואי נסתכל על המילים האלה:'],
   boy: ['כתבת פסקה יפה! בוא נתקן כמה מילים קטנות:', 'רעיון מגניב! נשארו רק כמה תיקונים קטנים:', 'כמעט מושלם! בוא נסתכל על המילים האלה:'],
@@ -462,7 +463,7 @@ export function offlineCheckParagraph(text, { bankTips = new Map(), gender = 'bo
     mistakes,
     suggestions,
     correctedText,
-    encouragement: mistakes.length ? pick(ENCOURAGE_FIX[gender === 'girl' ? 'girl' : 'boy'], r) : pick(ENCOURAGE_CLEAN, r),
+    encouragement: pick((mistakes.length ? ENCOURAGE_FIX : ENCOURAGE_CLEAN)[gender === 'girl' ? 'girl' : 'boy'], r),
     engine: 'offline',
   };
 }

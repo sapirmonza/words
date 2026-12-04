@@ -1438,7 +1438,7 @@
     <div id="notebook-modal" class="modal-backdrop hidden">
         <div class="modal-dialog anim-pop">
             <div class="modal-header">
-                <h3 class="modal-title">➕ הוסף מילים מהמחברת</h3>
+                <h3 class="modal-title">➕ הוספת מילים מהמחברת</h3>
                 <button class="modal-close-btn" onclick="closeNotebookModal()" aria-label="סגור">✕</button>
             </div>
 
@@ -1451,13 +1451,13 @@
             <!-- לשונית הדבקה מהירה של רשימת מילים -->
             <div id="notebook-batch-panel">
                 <div class="form-field">
-                    <label class="form-label" for="batch-words-input">הדבק או הקלד מילים מהמחברת (מופרדות בפסיק או שורה חדשה):</label>
+                    <label class="form-label" for="batch-words-input">הדבקה או הקלדה של מילים מהמחברת (מופרדות בפסיק או בשורה חדשה):</label>
                     <textarea id="batch-words-input" class="form-textarea" rows="4" dir="rtl" placeholder="לדוגמה:&#10;מטוס, טיול, עכשיו, מחברת, תמונה"></textarea>
                 </div>
                 <p style="font-size:0.78rem; color:#64748b; font-weight:600; margin-bottom:8px;">
                     💡 כל מילה נבדקת מול מילון עברי. אם היא קיימת במאגר נשלוף את המשפט והטיפ, ואם לא – נמצא לה משפט לתרגול!
                 </p>
-                <button class="btn-modal-primary" style="width:100%;" onclick="saveBatchNotebookWords(this)">➕ הוסף את כל המילים ל"תיקון שלי"</button>
+                <button class="btn-modal-primary" style="width:100%;" onclick="saveBatchNotebookWords(this)">➕ הוספת כל המילים ל"תיקון שלי"</button>
             </div>
 
             <!-- לשונית הוספת מילה בודדת עם הקשר וטיפ -->
@@ -1483,7 +1483,7 @@
                     צלמו דף שהילד כתב. ה-AI יקרא את כתב היד, ימצא את המילים שנכתבו עם שגיאות, ותוכלו לבחור אילו להוסיף לתרגול.
                 </p>
                 <label class="btn-modal-primary scan-upload-btn">
-                    📷 צלם / בחר תמונה
+                    📷 צילום / בחירת תמונה
                     <input id="scan-file-input" type="file" accept="image/*" capture="environment" style="display:none" onchange="onScanFileChosen(this)" />
                 </label>
                 <img id="scan-preview" class="scan-preview hidden" alt="תצוגה מקדימה של הדף" />
@@ -1506,8 +1506,8 @@
                 כל הכוכבים שצברת והמילים שנשמרו ב"התיקון שלי" כבר שמורים!
             </p>
             <div class="modal-footer-btns">
-                <button class="btn-secondary-large" style="flex:1;" onclick="closeExitModal()">המשך לשחק</button>
-                <button class="btn-danger-outline" style="flex:1;" onclick="confirmExitNow()">חזור לבית</button>
+                <button class="btn-secondary-large" style="flex:1;" onclick="closeExitModal()">המשך משחק</button>
+                <button class="btn-danger-outline" style="flex:1;" onclick="confirmExitNow()">חזרה לבית</button>
             </div>
         </div>
     </div>
@@ -1531,7 +1531,7 @@
 
             <div class="hero-header">
                 <h1 class="hero-title">אלוף הכתיב! 🏆</h1>
-                <p id="menu-subtitle" class="hero-subtitle">בחר רמת קושי וקטגוריה להתחלה</p>
+                <p id="menu-subtitle" class="hero-subtitle">רמת קושי וקטגוריה – ומתחילים!</p>
             </div>
 
             <!-- מתג בחירת רמת קושי -->
@@ -1560,7 +1560,7 @@
                 <div class="corrections-btn-row">
                     <button class="btn-corr-practice" onclick="openCorrectionsMode()">תרגל עכשיו ◀</button>
                     <button class="btn-corr-list" onclick="openMistakesModal()">רשימה (<span id="list-btn-count">0</span>)</button>
-                    <button class="btn-corr-add" onclick="openNotebookModal()">➕ הוסף מילים מהמחברת</button>
+                    <button class="btn-corr-add" onclick="openNotebookModal()">➕ הוספת מילים מהמחברת</button>
                 </div>
             </div>
 
@@ -1654,7 +1654,7 @@
                     <span class="para-icon-pill">🕵️ מצב 1 • הגהה</span>
                     <div>
                         <div class="para-card-title">בלש פסקאות (עריכת סיפור)</div>
-                        <div class="para-card-desc">מצא ותקן 3–4 שגיאות כתיב שמסתתרות בתוך הסיפור!</div>
+                        <div class="para-card-desc">למצוא ולתקן 3–4 שגיאות כתיב שמסתתרות בתוך הסיפור!</div>
                     </div>
                 </button>
 
@@ -1662,7 +1662,7 @@
                     <span class="para-icon-pill">📝 מצב 2 • יצירה</span>
                     <div>
                         <div class="para-card-title">כתיבת פסקה חופשית</div>
-                        <div class="para-card-desc">כתוב סיפור קצר עם בדיקת כתיב חכמה ושלח להורים!</div>
+                        <div class="para-card-desc">לכתוב סיפור קצר, לבדוק את הכתיב ולשלוח להורים!</div>
                     </div>
                 </button>
             </div>
@@ -1719,7 +1719,7 @@
                         autocorrect="off"
                         autocapitalize="off"
                         spellcheck="false"
-                        placeholder="כתוב כאן את כל המילה..."
+                        placeholder="כאן כותבים את כל המילה..."
                     />
                     <div id="user-typed-comparison" class="typed-diff-box hidden"></div>
                 </div>
@@ -1754,7 +1754,7 @@
                 </div>
 
                 <div class="detective-instruction">
-                    קרא את הסיפור ולחץ על המילים שיש בהן <strong>שגיאת כתיב</strong> כדי לתקן אותן!
+                    קוראים את הסיפור ולוחצים על המילים שיש בהן <strong>שגיאת כתיב</strong> כדי לתקן אותן!
                 </div>
 
                 <!-- הפסקה הלחיצה -->
@@ -1762,10 +1762,10 @@
 
                 <!-- אזור תיקון מילה שנבחרה -->
                 <div id="detective-fix-box" class="detective-fix-box hidden">
-                    <div id="detective-fix-label" class="detective-fix-label">מצאת מילה שגויה! כתוב אותה נכון:</div>
+                    <div id="detective-fix-label" class="detective-fix-label">מצאת מילה שגויה! איך כותבים אותה נכון?</div>
                     <div class="detective-fix-row">
-                        <input id="detective-fix-input" class="detective-fix-input" type="text" dir="rtl" autocomplete="off" placeholder="הקלד תיקון..." />
-                        <button class="detective-fix-submit" onclick="submitDetectiveFix()">תקן ✓</button>
+                        <input id="detective-fix-input" class="detective-fix-input" type="text" dir="rtl" autocomplete="off" placeholder="כאן כותבים את התיקון..." />
+                        <button class="detective-fix-submit" onclick="submitDetectiveFix()">תיקון ✓</button>
                     </div>
                 </div>
 
@@ -1805,7 +1805,7 @@
                     id="writer-textarea"
                     class="writer-textarea"
                     dir="rtl"
-                    placeholder="כתוב כאן פסקה של 3–5 משפטים... שים לב לאותיות א/ע/ה, כ/ח/ק, ב/ו, ת/ט!"
+                    placeholder="כאן כותבים פסקה של 3–5 משפטים (לפחות 20 מילים)... כדאי לשים לב לאותיות א/ע/ה, כ/ח/ק, ב/ו, ת/ט!"
                     oninput="onWriterInput()"
                 ></textarea>
 
@@ -1818,8 +1818,8 @@
                 <div id="writer-report-box" class="writer-report-box hidden"></div>
 
                 <div class="writer-btns-grid">
-                    <button id="btn-check-paragraph" class="btn-check-paragraph" onclick="checkFreeParagraph()">✨ בדוק פסקה וקבל +5 כוכבים!</button>
-                    <button class="btn-whatsapp-share" onclick="shareParagraphToParents()">📲 שלח להורים בוואטסאפ</button>
+                    <button id="btn-check-paragraph" class="btn-check-paragraph" onclick="checkFreeParagraph()">✨ בדיקת פסקה (+5 ⭐)</button>
+                    <button class="btn-whatsapp-share" onclick="shareParagraphToParents()">📲 שליחה להורים בוואטסאפ</button>
                     <button id="btn-new-prompt" class="btn-new-prompt" onclick="nextWriterPrompt()">🔄 נושא אחר</button>
                 </div>
             </div>
@@ -1851,7 +1851,7 @@
                 </div>
 
                 <div class="summary-actions">
-                    <button class="btn-primary-large" onclick="restartCurrentCategory()">שחק שוב באותה קטגוריה 🔄</button>
+                    <button class="btn-primary-large" onclick="restartCurrentCategory()">עוד סיבוב באותה קטגוריה 🔄</button>
                     <button class="btn-secondary-large" onclick="showMenu()">חזרה למסך הבית 🏠</button>
                 </div>
             </div>

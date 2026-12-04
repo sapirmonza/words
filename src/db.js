@@ -149,6 +149,10 @@ async function migrate() {
     `CREATE INDEX IF NOT EXISTS attempts_child_idx ON attempts (child_id, category)`,
     `CREATE INDEX IF NOT EXISTS paragraphs_child_idx ON paragraphs (child_id, created_at)`,
     `CREATE INDEX IF NOT EXISTS sessions_account_idx ON sessions (account_id)`,
+
+    // "התיקון שלי": מילה יוצאת מהרשימה רק אחרי הצלחות בכמה ימים שונים
+    `ALTER TABLE mistakes ADD COLUMN IF NOT EXISTS correct_days JSONB NOT NULL DEFAULT '[]'::jsonb`,
+    `ALTER TABLE mistakes ADD COLUMN IF NOT EXISTS hard_ok BOOLEAN NOT NULL DEFAULT false`,
   ];
   for (const s of statements) await query(s);
 }

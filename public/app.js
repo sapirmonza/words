@@ -126,13 +126,26 @@ function saveSeenWordsToStorage() {
     pushSeen();
 }
 
-function addStars(amount) {
+// sync=false: השרת כבר הוסיף את הכוכבים (למשל על פסקה מושלמת), רק מעדכנים את המסך
+function addStars(amount, { sync = true } = {}) {
     totalStars += amount;
-    pendingStars += amount;
-    flushStars();
+    if (sync) {
+        pendingStars += amount;
+        flushStars();
+    }
     ['total-stars-display', 'game-stars-count', 'detective-stars-count', 'writer-stars-count'].forEach(id => {
         document.getElementById(id).textContent = totalStars;
     });
+}
+
+// טקסט לפי בן / בת: g('כתוב', 'כתבי')
+function g(boy, girl) {
+    return ME && ME.child && ME.child.gender === 'girl' ? girl : boy;
+}
+
+// היום לפי שעון ישראל, כמו בשרת ("2026-12-04")
+function dayKey() {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
 }
 
 function getItemKey(item) {
@@ -145,8 +158,13 @@ function setMistakes(list) {
 }
 
 function addMistakeToStorage(item, source = 'game') {
-    const exists = savedMistakes.some(m => m.word === item.word);
-    if (!exists) {
+    const existing = savedMistakes.find(m => m.word === item.word);
+    const exists = Boolean(existing);
+    if (existing) {
+        // טעות חדשה מאפסת את ההתקדמות (כמו בשרת)
+        existing.correctDays = [];
+        existing.hardOk = false;
+    } else {
         savedMistakes.unshift(enrichItem({ ...item }));
         updateCorrectionsUI();
     }
@@ -162,15 +180,33 @@ function addMistakeToStorage(item, source = 'game') {
     return !exists;
 }
 
-function removeMistakeFromStorage(item) {
-    const prevLen = savedMistakes.length;
-    savedMistakes = savedMistakes.filter(m => m.word !== item.word);
-    if (savedMistakes.length !== prevLen) {
+// תשובה נכונה במילה מ"התיקון שלי". המילה יוצאת רק כשהיא באמת נלמדה:
+// הצלחה ב-2 ימים שונים (לפחות פעם אחת במצב אלופים), או ב-3 ימים שונים. אותו כלל כמו בשרת.
+function registerCorrectOnMistake(item) {
+    const m = savedMistakes.find(x => x.word === item.word);
+    if (!m) return null;
+    apiQuiet('/api/mistakes/correct', { body: { word: item.word, mode: currentDifficulty } });
+
+    const today = dayKey();
+    const days = Array.isArray(m.correctDays) ? [...m.correctDays] : [];
+    const newDay = !days.includes(today);
+    if (newDay) days.push(today);
+    const hardOk = Boolean(m.hardOk) || currentDifficulty === 'hard';
+
+    if ((days.length >= 2 && hardOk) || days.length >= 3) {
+        savedMistakes = savedMistakes.filter(x => x !== m);
         updateCorrectionsUI();
-        apiQuiet('/api/mistakes/master', { body: { word: item.word } });
-        return true;
+        return { mastered: true };
     }
-    return false;
+    m.correctDays = days;
+    m.hardOk = hardOk;
+    return { mastered: false, newDay, hardOk };
+}
+
+function mistakeProgressText(p) {
+    if (!p.newDay) return '✅ נכון! כבר צדקת בה היום, אז נבדוק אותה שוב מחר 📅';
+    const faster = p.hardOk ? '' : ` (במצב אלופים ✍️ זה מהר יותר)`;
+    return `✅ יפה! המילה תחזור בימים הבאים, ואם ${g('תצליח', 'תצליחי')} שוב – היא יוצאת מהרשימה${faster}`;
 }
 
 function deleteSingleMistakeByIndex(idx) {
@@ -312,7 +348,7 @@ function saveBatchNotebookWords(btn) {
     const raw = document.getElementById('batch-words-input').value;
     const tokens = raw.split(/[\n,،;]+/).map(s => s.trim()).filter(Boolean);
     if (tokens.length === 0) {
-        showToast('⚠️ הקלד לפחות מילה אחת מהמחברת');
+        showToast(`⚠️ ${g('הקלד', 'הקלידי')} לפחות מילה אחת מהמחברת`);
         return;
     }
     submitNotebookItems(tokens.map(word => ({ word })), 'manual', btn);
@@ -425,11 +461,11 @@ function setDifficulty(diff, persist = true) {
     if (currentDifficulty === 'easy') {
         easyBtn.className = 'diff-btn active-easy';
         hardBtn.className = 'diff-btn';
-        subtitle.textContent = 'בחר קטגוריה והשלם את האות החסרה';
+        subtitle.textContent = `${g('בחר', 'בחרי')} קטגוריה ${g('והשלם', 'והשלימי')} את האות החסרה`;
     } else {
         easyBtn.className = 'diff-btn';
         hardBtn.className = 'diff-btn active-hard';
-        subtitle.textContent = 'אתגר אלופים: כתוב את המילה המלאה מהזיכרון! ✍️';
+        subtitle.textContent = `אתגר אלופים: ${g('כתוב', 'כתבי')} את המילה המלאה מהזיכרון! ✍️`;
     }
 }
 
@@ -475,19 +511,19 @@ function renderMistakesModalBody() {
     const practiceBtn = document.getElementById('modal-practice-btn');
 
     if (count === 0) {
-        body.innerHTML = '<p style="text-align:center; color:#64748b; font-weight:700; padding: 20px 8px;">אין כרגע מילים ברשימת התיקון! כל הכבוד 🌟<br><span style="font-size:0.82rem; font-weight:600;">כל מילה שתטעה בה במשחק, בפסקה או תוסיף מהמחברת תופיע כאן.</span></p>';
+        body.innerHTML = `<p style="text-align:center; color:#64748b; font-weight:700; padding: 20px 8px;">אין כרגע מילים ברשימת התיקון! כל הכבוד 🌟<br><span style="font-size:0.82rem; font-weight:600;">כל מילה ש${g('תטעה', 'תטעי')} בה במשחק, בפסקה או ${g('תוסיף', 'תוסיפי')} מהמחברת תופיע כאן.</span></p>`;
         clearBtn.classList.add('hidden');
-        practiceBtn.textContent = 'התחל מיקס אלופים 🌟';
+        practiceBtn.textContent = `${g('התחל', 'התחילי')} מיקס אלופים 🌟`;
     } else {
         clearBtn.classList.remove('hidden');
-        practiceBtn.textContent = `🎯 תרגל ${count} מילים עכשיו`;
+        practiceBtn.textContent = `🎯 ${g('תרגל', 'תרגלי')} ${count} מילים עכשיו`;
         body.innerHTML = savedMistakes.map((m, idx) => {
             const sourceTag = SOURCE_TAGS[m.source] || (CATEGORY_NAMES[m.category] || '').split(' ')[0];
             return `
                 <div class="mistake-list-item">
                     <div>
                         <div class="mistake-list-word">${escapeHtml(m.word)}</div>
-                        <div class="mistake-list-cat">${escapeHtml(sourceTag)}${m.timesFailed > 1 ? ` • ${m.timesFailed} פעמים` : ''}</div>
+                        <div class="mistake-list-cat">${escapeHtml(sourceTag)}${m.timesFailed > 1 ? ` • ${m.timesFailed} פעמים` : ''}${(m.correctDays || []).length ? ` • ✅ צדקת ב-${m.correctDays.length === 1 ? 'יום אחד' : m.correctDays.length + ' ימים'}` : ''}</div>
                     </div>
                     <button class="btn-delete-single" onclick="deleteSingleMistakeByIndex(${idx})">הסר ✕</button>
                 </div>
@@ -504,7 +540,7 @@ function startCorrectionsFromModal() {
 function openCorrectionsMode() {
     initAudio();
     if (savedMistakes.length === 0) {
-        showToast('🌟 אין מילים לתיקון כרגע! תוכל להוסיף מילים מהמחברת.');
+        showToast(`🌟 אין מילים לתיקון כרגע! ${g('תוכל', 'תוכלי')} להוסיף מילים מהמחברת.`);
         openMistakesModal();
         return;
     }
@@ -670,6 +706,14 @@ function playSound(type) {
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
         osc.start(now);
         osc.stop(now + 0.28);
+    } else if (type === 'soft') {
+        // "בדקת, והמילה תקינה" – צליל קצר ועדין, לא צליל של טעות
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(440, now);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.start(now);
+        osc.stop(now + 0.12);
     } else if (type === 'victory') {
         [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
             const o = audioCtx.createOscillator();
@@ -744,7 +788,11 @@ function startGame(category) {
             showToast('🌟 אין מילים לתיקון! עברנו למיקס אלופים.');
             currentCategory = 'mix';
         } else {
-            roundQuestions = shuffleArray(savedMistakes).slice(0, Math.min(10, savedMistakes.length));
+            // קודם מילים שעוד לא הצליחו בהן היום
+            const today = dayKey();
+            const notToday = savedMistakes.filter(m => !(m.correctDays || []).includes(today));
+            const doneToday = savedMistakes.filter(m => (m.correctDays || []).includes(today));
+            roundQuestions = [...shuffleArray(notToday), ...shuffleArray(doneToday)].slice(0, 10);
         }
     }
 
@@ -801,14 +849,15 @@ function renderQuestion() {
     if (currentCategory === 'corrections') {
         modePill.className = 'mode-tag corrections-tag';
         modePill.textContent = currentDifficulty === 'hard'
-            ? '🎯 תיקון אישי • כתוב את כל המילה:'
-            : '🎯 תיקון אישי • השלם את האות:';
+            ? `🎯 תיקון אישי • ${g('כתוב', 'כתבי')} את כל המילה:`
+            : `🎯 תיקון אישי • ${g('השלם', 'השלימי')} את האות:`;
     } else if (currentDifficulty === 'hard') {
         modePill.className = 'mode-tag hard-tag';
-        modePill.textContent = '✍️ מצב אלופים (⭐ x2): כתוב את המילה המלאה!';
+        modePill.textContent = `✍️ מצב אלופים (⭐ x2): ${g('כתוב', 'כתבי')} את המילה המלאה!`;
     } else {
         modePill.className = 'mode-tag';
-        modePill.textContent = (q.source === 'ai' || q.source === 'auto') ? 'השלם את האות החסרה ✨ מילה חדשה:' : 'השלם את האות החסרה במשפט:';
+        const fill = g('השלם', 'השלימי');
+        modePill.textContent = (q.source === 'ai' || q.source === 'auto') ? `${fill} את האות החסרה ✨ מילה חדשה:` : `${fill} את האות החסרה במשפט:`;
     }
 
     const ctxEl = document.getElementById('context-sentence');
@@ -928,7 +977,7 @@ function handleHardAnswer() {
     if (!rawTyped) {
         inputEl.classList.add('anim-shake');
         setTimeout(() => inputEl.classList.remove('anim-shake'), 350);
-        showToast('✍️ כתוב קודם את המילה המלאה');
+        showToast(`✍️ ${g('כתוב', 'כתבי')} קודם את המילה המלאה`);
         inputEl.focus();
         return;
     }
@@ -973,17 +1022,24 @@ function finalizeQuestionOutcome(q, isCorrect) {
         roundStarsEarned += earned;
         addStars(earned);
 
-        if (removeMistakeFromStorage(q)) {
+        const progress = registerCorrectOnMistake(q);
+        if (progress && progress.mastered) {
             corrPill.className = 'status-badge success';
-            corrPill.textContent = '🎉 כל הכבוד! המילה הוסרה מרשימת התיקון!';
+            corrPill.textContent = '🎉 כל הכבוד! המילה נלמדה ויצאה מרשימת התיקון!';
             corrPill.classList.remove('hidden');
             launchConfetti();
+        } else if (progress) {
+            corrPill.className = 'status-badge success';
+            corrPill.textContent = mistakeProgressText(progress);
+            corrPill.classList.remove('hidden');
         }
 
         document.getElementById('streak-count').textContent = streak;
         document.getElementById('progress-bar').style.width = `${((currentQuestionIndex + 1) / roundQuestions.length) * 100}%`;
 
-        autoAdvanceTimer = setTimeout(nextQuestion, currentDifficulty === 'hard' ? 1200 : 1000);
+        // הודעת התקדמות ב"התיקון שלי" ארוכה יותר – נותנים זמן לקרוא אותה
+        const readMs = progress && !progress.mastered ? 2600 : (currentDifficulty === 'hard' ? 1200 : 1000);
+        autoAdvanceTimer = setTimeout(nextQuestion, readMs);
     } else {
         playSound('wrong');
         streak = 0;
@@ -999,7 +1055,7 @@ function finalizeQuestionOutcome(q, isCorrect) {
         corrPill.className = 'status-badge warning';
         corrPill.textContent = newlyAdded
             ? '🎯 נשמרה ב"התיקון שלי" לתרגול חוזר!'
-            : '🎯 נשארת ב"התיקון שלי" עד שתצליח!';
+            : `🎯 נשארת ב"התיקון שלי" עד ש${g('תצליח', 'תצליחי')}!`;
         corrPill.classList.remove('hidden');
 
         feedbackArea.classList.remove('hidden');
@@ -1032,13 +1088,13 @@ function showSummary() {
         playSound('victory');
         launchConfetti();
         trophy.textContent = '🏆';
-        title.textContent = currentDifficulty === 'hard' ? 'אלוף האלופים!' : 'מדהים! כל הכבוד!';
-        subtitle.textContent = 'שליטה מעולה בכתיב! המשך כך.';
+        title.textContent = currentDifficulty === 'hard' ? g('אלוף האלופים!', 'אלופת האלופות!') : 'מדהים! כל הכבוד!';
+        subtitle.textContent = `שליטה מעולה בכתיב! ${g('המשך', 'המשיכי')} כך.`;
     } else if (ratio >= 0.6) {
         playSound('correct');
         trophy.textContent = '🌟';
         title.textContent = 'עבודה נהדרת!';
-        subtitle.textContent = 'התקדמת יפה מאוד, עוד קצת תרגול ותהיה אלוף!';
+        subtitle.textContent = `התקדמת יפה מאוד, עוד קצת תרגול ${g('ותהיה אלוף', 'ותהיי אלופה')}!`;
     } else {
         trophy.textContent = '💪';
         title.textContent = 'אימון מצוין!';
@@ -1071,7 +1127,8 @@ function restartCurrentCategory() {
 // -------------------------------------------------------------------------
 let currentStory = null;
 let storiesPlayed = 0;
-let detectiveState = { tokens: [], selectedTokenIdx: -1, fixedCount: 0, totalFixes: 0, completed: false };
+let detectiveState = { tokens: [], selectedTokenIdx: -1, fixedCount: 0, totalFixes: 0, completed: false, misclicks: 0 };
+const DETECTIVE_FREE_MISCLICKS = 3;
 
 function startDetectiveMode() {
     initAudio();
@@ -1124,7 +1181,8 @@ function loadDetectiveStory(story) {
         selectedTokenIdx: -1,
         fixedCount: 0,
         totalFixes: story.fixes.length,
-        completed: false
+        completed: false,
+        misclicks: 0 // לחיצות על מילים תקינות – הרבה ניחושים מבטלים את בונוס הסיום
     };
 
     updateDetectiveProgress();
@@ -1166,8 +1224,13 @@ function onDetectiveWordClick(idx) {
     if (!tok || tok.isFixed) return;
 
     if (!tok.fixInfo) {
-        playSound('wrong');
-        showToast(`✓ המילה "${tok.core}" כתובה נכון! חפש מילה אחרת עם שגיאה.`);
+        playSound('soft');
+        detectiveState.misclicks++;
+        if (detectiveState.misclicks === DETECTIVE_FREE_MISCLICKS + 1 && !detectiveState.completed) {
+            showToast(`🔍 "${tok.core}" כתובה נכון. הרבה ניחושים – בונוס הסיום ירד. כדאי לקרוא לאט 🙂`);
+        } else {
+            showToast(`✓ "${tok.core}" כתובה נכון! ${g('חפש', 'חפשי')} מילה אחרת עם שגיאה.`);
+        }
         return;
     }
 
@@ -1175,7 +1238,7 @@ function onDetectiveWordClick(idx) {
     renderDetectiveTokens();
 
     const fixInput = document.getElementById('detective-fix-input');
-    document.getElementById('detective-fix-label').innerHTML = `מצאת שגיאה במילה <span class="typo-pill-wrong">${escapeHtml(tok.core)}</span>! כתוב אותה נכון:`;
+    document.getElementById('detective-fix-label').innerHTML = `מצאת שגיאה במילה <span class="typo-pill-wrong">${escapeHtml(tok.core)}</span>! ${g('כתוב', 'כתבי')} אותה נכון:`;
     fixInput.value = '';
     document.getElementById('detective-fix-box').classList.remove('hidden');
 
@@ -1241,28 +1304,35 @@ function submitDetectiveFix() {
         detectiveState.selectedTokenIdx = -1;
         detectiveState.fixedCount++;
 
-        addStars(2);
+        // מילה שהרמז הראה שווה פחות ממילה שהילד מצא לבד
+        const earned = tok.hinted ? 1 : 2;
+        addStars(earned);
         updateDetectiveProgress();
         renderDetectiveTokens();
 
         document.getElementById('detective-fix-box').classList.add('hidden');
         const tipBanner = document.getElementById('detective-tip-banner');
-        tipBanner.innerHTML = `✅ מצוין! <strong>${escapeHtml(tok.fixInfo.correct)}</strong> (+2 ⭐) • 💡 ${escapeHtml(tok.fixInfo.tip)}`;
+        tipBanner.innerHTML = `✅ מצוין! <strong>${escapeHtml(tok.fixInfo.correct)}</strong> (+${earned} ⭐) • 💡 ${escapeHtml(tok.fixInfo.tip)}`;
         tipBanner.classList.remove('hidden');
 
         if (detectiveState.fixedCount === detectiveState.totalFixes && !detectiveState.completed) {
             detectiveState.completed = true;
-            addStars(3);
             playSound('victory');
             launchConfetti();
-            showToast('🏆 אלוף! תיקנת את כל השגיאות בסיפור (+3 ⭐ בונוס)!');
+            const champ = g('אלוף', 'אלופה');
+            if (detectiveState.misclicks <= DETECTIVE_FREE_MISCLICKS) {
+                addStars(3);
+                showToast(`🏆 ${champ}! תיקנת את כל השגיאות בסיפור (+3 ⭐ בונוס)!`);
+            } else {
+                showToast(`🏆 ${champ}! תיקנת את כל השגיאות. בפעם הבאה – פחות ניחושים, ויהיה גם בונוס 😉`);
+            }
         }
     } else {
         playSound('wrong');
         input.classList.add('anim-shake');
         setTimeout(() => input.classList.remove('anim-shake'), 350);
         addMistakeToStorage(itemFromFix(tok.fixInfo, currentStory.title), 'detective');
-        showToast(`❌ לא מדויק, נסה שוב! רמז: ${tok.fixInfo.tip}`);
+        showToast(`❌ לא מדויק, ${g('נסה', 'נסי')} שוב! רמז: ${tok.fixInfo.tip}`);
         input.focus();
     }
 }
@@ -1273,8 +1343,9 @@ function giveDetectiveHint() {
         showToast('🌟 כבר תיקנת את כל השגיאות בסיפור!');
         return;
     }
+    unfixed.hinted = true;
     onDetectiveWordClick(unfixed.index);
-    showToast(`💡 רמז: שים לב למילה "${unfixed.core}"!`);
+    showToast(`💡 רמז: ${g('שים', 'שימי')} לב למילה "${unfixed.core}"! (מילה מרמז = ⭐ אחד)`);
 }
 
 function nextDetectiveStory() {
@@ -1287,14 +1358,48 @@ function nextDetectiveStory() {
 let currentPrompt = '';
 let currentTargetWords = [];
 let lastCheckResult = null;
-const rewardedPrompts = new Set();
+const REWARD_WORDS = 20; // כמו בשרת: פסקה מושלמת עם לפחות 20 מילים מקבלת כוכבים
+
+// טיוטת הפסקה נשמרת במכשיר, כדי שרענון של הדף לא ימחק אותה
+function draftKey() {
+    return ME && ME.child ? `aluf-draft-${ME.child.id}` : null;
+}
+function saveDraft() {
+    const key = draftKey();
+    if (!key) return;
+    try {
+        localStorage.setItem(key, JSON.stringify({
+            prompt: currentPrompt,
+            targets: currentTargetWords,
+            text: document.getElementById('writer-textarea').value
+        }));
+    } catch (e) {}
+}
+function restoreDraft() {
+    const key = draftKey();
+    if (!key) return false;
+    try {
+        const d = JSON.parse(localStorage.getItem(key) || 'null');
+        if (!d || !d.prompt || !d.text || !d.text.trim()) return false;
+        currentPrompt = d.prompt;
+        currentTargetWords = Array.isArray(d.targets) ? d.targets : [];
+        document.getElementById('writer-prompt-text').textContent = currentPrompt;
+        document.getElementById('writer-textarea').value = d.text;
+        document.getElementById('writer-report-box').classList.add('hidden');
+        lastCheckResult = null;
+        onWriterInput();
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
 
 function startWriterMode() {
     initAudio();
     hideAllScreens();
     document.getElementById('writer-screen').classList.remove('hidden');
     document.getElementById('writer-stars-count').textContent = totalStars;
-    if (!currentPrompt) loadNextWriterPrompt();
+    if (!currentPrompt && !restoreDraft()) loadNextWriterPrompt();
 }
 
 async function loadNextWriterPrompt() {
@@ -1307,7 +1412,7 @@ async function loadNextWriterPrompt() {
         currentPrompt = p.prompt;
         promptEl.textContent = currentPrompt + (p.source === 'ai' ? ' ✨' : '');
     } catch (err) {
-        currentPrompt = '✍️ כתוב על הדבר הכי מעניין שקרה לך השבוע!';
+        currentPrompt = `✍️ ${g('כתוב', 'כתבי')} על הדבר הכי מעניין שקרה לך השבוע!`;
         promptEl.textContent = currentPrompt;
     } finally {
         setBusy(btn, false);
@@ -1328,12 +1433,16 @@ async function loadNextWriterPrompt() {
     });
     currentTargetWords = picked;
     onWriterInput();
+    saveDraft();
 }
 
 function onWriterInput() {
     const text = document.getElementById('writer-textarea').value;
     const words = text.trim() ? text.trim().split(/\s+/) : [];
-    document.getElementById('writer-word-count').textContent = `${words.length} מילים נכתבו`;
+    document.getElementById('writer-word-count').textContent = words.length >= REWARD_WORDS
+        ? `${words.length} מילים ✓`
+        : `${words.length}/${REWARD_WORDS} מילים`;
+    saveDraft();
 
     const chipsContainer = document.getElementById('writer-target-chips');
     chipsContainer.innerHTML = '';
@@ -1359,7 +1468,7 @@ async function checkFreeParagraph() {
 
     if (text.length < 12) {
         playSound('wrong');
-        showToast('✍️ כתוב פסקה של לפחות 2–3 משפטים לפני הבדיקה!');
+        showToast(`✍️ ${g('כתוב', 'כתבי')} פסקה של לפחות 2–3 משפטים לפני הבדיקה!`);
         return;
     }
 
@@ -1375,7 +1484,7 @@ async function checkFreeParagraph() {
         });
     } catch (err) {
         reportBox.className = 'writer-report-box has-issues';
-        reportBox.innerHTML = `⚠️ לא הצלחנו לבדוק עכשיו: ${escapeHtml(err.message)}. נסה שוב בעוד רגע.`;
+        reportBox.innerHTML = `⚠️ לא הצלחנו לבדוק עכשיו: ${escapeHtml(err.message)}. ${g('נסה', 'נסי')} שוב בעוד רגע.`;
         setBusy(btn, false);
         return;
     }
@@ -1390,17 +1499,26 @@ async function checkFreeParagraph() {
 
     if (result.isClean && result.missingTargets.length === 0) {
         reportBox.className = 'writer-report-box clean';
-        const alreadyRewarded = rewardedPrompts.has(currentPrompt);
+        // השרת מחליט על הכוכבים (ומוסיף אותם בעצמו)
+        const awarded = result.starsAwarded || 0;
+        let rewardLine = '';
+        if (awarded) {
+            rewardLine = `קיבלת ${awarded}+ כוכבים!`;
+        } else if (result.rewardNote === 'short') {
+            rewardLine = `<div style="font-size:0.85rem;">⭐ כוכבים מקבלים על פסקה של לפחות ${result.rewardWords || REWARD_WORDS} מילים – ${g('הוסף', 'הוסיפי')} עוד משפט ${g('ובדוק', 'ובדקי')} שוב!</div>`;
+        } else if (result.rewardNote === 'repeat') {
+            rewardLine = `<div style="font-size:0.85rem;">⭐ על הנושא הזה כבר קיבלת כוכבים היום. רוצה עוד? ${g('לחץ', 'לחצי')} על "נושא אחר" 🙂</div>`;
+        }
         reportBox.innerHTML = `
-            <div style="font-weight:900; font-size:1rem;">🏆 פסקה מושלמת! ${alreadyRewarded ? '' : 'קיבלת 5+ כוכבים!'}</div>
+            <div style="font-weight:900; font-size:1rem;">🏆 פסקה מושלמת! ${awarded ? rewardLine : ''}</div>
+            ${awarded ? '' : rewardLine}
             <div>${escapeHtml(result.encouragement || '')}</div>
             <div>שילבת את כל מילות היעד ולא נמצאו שגיאות כתיב! אפשר לשלוח להורים בוואטסאפ 📲</div>
             ${suggestionsHtml}
             ${engineNote}
         `;
-        if (!alreadyRewarded) {
-            rewardedPrompts.add(currentPrompt);
-            addStars(5);
+        if (awarded) {
+            addStars(awarded, { sync: false });
             playSound('victory');
             launchConfetti();
         } else {
@@ -1428,7 +1546,10 @@ async function checkFreeParagraph() {
 
     html += suggestionsHtml;
     if (result.mistakes.length || result.missingTargets.length) {
-        html += '<div style="font-size:0.82rem; font-weight:700;">תקן את המילים למעלה ולחץ שוב על "בדוק פסקה" כדי לקבל +5 כוכבים!</div>';
+        const todo = result.mistakes.length
+            ? `${g('תקן', 'תקני')} את המילים למעלה`
+            : `${g('שלב', 'שלבי')} בפסקה את מילות היעד`;
+        html += `<div style="font-size:0.82rem; font-weight:700;">${todo} ${g('ולחץ', 'ולחצי')} שוב על "בדיקת פסקה" כדי לקבל +5 כוכבים!</div>`;
     }
     html += engineNote;
     reportBox.innerHTML = html;
@@ -1474,7 +1595,7 @@ async function acceptSuggestion(idx, btn) {
 function shareParagraphToParents() {
     const text = document.getElementById('writer-textarea').value.trim();
     if (!text) {
-        showToast('✍️ כתוב קודם פסקה כדי לשלוח להורים!');
+        showToast(`✍️ ${g('כתוב', 'כתבי')} קודם פסקה כדי לשלוח להורים!`);
         return;
     }
 
@@ -1666,7 +1787,9 @@ function openProfileMenu() {
     if (ME.role === 'parent') {
         showChildPicker();
     } else {
-        logout();
+        // ילד לא מתנתק בלחיצה בטעות – ניתוק מכשיר נעשה מאזור ההורים
+        playSound('correct');
+        showToast(`👋 היי ${ME.child.name}! יש לך ${totalStars} ⭐`);
     }
 }
 
@@ -1702,7 +1825,7 @@ async function boot() {
         showMenu();
     } catch (err) {
         document.getElementById('loading-text').innerHTML =
-            `⚠️ לא הצלחנו להתחבר לשרת<br><span style="font-size:0.85rem">${escapeHtml(err.message)}</span><br><button class="btn-modal-primary" style="margin-top:12px" onclick="boot()">נסה שוב</button>`;
+            `⚠️ לא הצלחנו להתחבר לשרת<br><span style="font-size:0.85rem">${escapeHtml(err.message)}</span><br><button class="btn-modal-primary" style="margin-top:12px" onclick="boot()">לנסות שוב</button>`;
     }
 }
 
