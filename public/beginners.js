@@ -114,7 +114,9 @@ function bSay(text, rate = 0.85) {
         bAudio = a;
         let done = false;
         const fin = () => { if (!done) { done = true; resolve(); } };
-        const phone = () => { if (done) return; bNoTts.set(text, Date.now()); bSayPhone(text, rate).then(fin); };
+        // הדפדפן מדווח על קובץ חסר פעמיים (onerror וגם play נכשל) – עוברים לקול הטלפון רק פעם אחת
+        let fell = false;
+        const phone = () => { if (done || fell) return; fell = true; bNoTts.set(text, Date.now()); bSayPhone(text, rate).then(fin); };
         a.onended = fin;
         a.onerror = phone;
         setTimeout(fin, 9000);
@@ -146,10 +148,12 @@ function bClip(key, fallback) {
         bAudio = a;
         let done = false;
         const fin = () => { if (!done) { done = true; resolve(); } };
+        let fell = false;
+        const back = () => { if (done || fell) return; fell = true; bSay(fallback).then(fin); };
         a.onended = fin;
-        a.onerror = () => bSay(fallback).then(fin);
+        a.onerror = back;
         setTimeout(fin, 4000);
-        a.play().catch(() => bSay(fallback).then(fin));
+        a.play().catch(back);
     });
 }
 async function bSeq(parts) {
