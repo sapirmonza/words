@@ -81,3 +81,6 @@ const WavRecorder = {
         return btoa(s);
     }
 };
+
+// const בקובץ לא נרשם על window – רושמים במפורש כדי שהבדיקות "יש מקליט?" יעבדו
+window.WavRecorder = WavRecorder;
