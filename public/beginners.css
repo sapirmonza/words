@@ -1,0 +1,191 @@
+/* =========================================================================
+   מסלול "מתחילים" (כיתה א') – אותיות גדולות, ניקוד ברור, כפתורים ענקיים
+   ========================================================================= */
+body.track-beginner:not([class*="theme-"]) { --bg-gradient: linear-gradient(160deg, #3730a3 0%, #6d28d9 55%, #4338ca 100%); }
+
+.b-syl, .b-letter, .b-word, .b-sentence, .b-rw, .b-target, .b-cell, .b-bubble, .b-mark, .b-slot, .b-syl-chip {
+    font-family: 'Noto Serif Hebrew', 'David Libre', 'Frank Ruehl CLM', serif;
+}
+
+/* ---- מסך הבית ---- */
+.b-dragon-row { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.b-dragon { background: none; padding: 0; width: 108px; height: 108px; flex-shrink: 0; }
+.b-bubble-talk {
+    flex: 1; position: relative; background: #fff; color: #1e1b4b; border-radius: 20px; padding: 10px 12px;
+    font-size: 1.05rem; font-weight: 900; text-align: right; display: flex; flex-direction: column; gap: 2px;
+    box-shadow: 0 4px 0 #c7d2fe; min-height: 64px; justify-content: center;
+}
+.b-bubble-talk span { font-size: 0.78rem; color: #6d28d9; font-weight: 800; }
+.b-bubble-talk::before {
+    content: ''; position: absolute; right: -8px; top: 50%; transform: translateY(-50%);
+    border: 9px solid transparent; border-left-color: #fff; border-right: 0;
+}
+.b-shop {
+    width: 64px; height: 64px; border-radius: 18px; background: #fbbf24; font-size: 1.7rem; flex-shrink: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 4px 0 #b45309;
+}
+.b-shop span { font-size: 0.7rem; font-weight: 900; color: #422006; }
+.b-grid .b-tile:nth-child(6n+1) { background: #fef3c7; }
+.b-grid .b-tile:nth-child(6n+2) { background: #dcfce7; }
+.b-grid .b-tile:nth-child(6n+3) { background: #e0f2fe; }
+.b-grid .b-tile:nth-child(6n+4) { background: #fce7f3; }
+.b-grid .b-tile:nth-child(6n+5) { background: #ede9fe; }
+.b-grid .b-tile:nth-child(6n+6) { background: #ffedd5; }
+
+/* ---- מסך משחק ---- */
+.b-screen { height: calc(100vh - 44px); height: calc(100dvh - 44px); min-height: 520px; }
+.b-top .fx-title { font-size: 1rem; }
+.b-say { width: 44px; height: 44px; border-radius: 14px; background: rgba(255, 255, 255, 0.2); color: #fff; font-size: 1.3rem; }
+.b-dots { display: flex; justify-content: center; gap: 6px; flex-shrink: 0; }
+.b-dots span { width: 12px; height: 12px; border-radius: 50%; background: rgba(255, 255, 255, 0.25); }
+.b-dots span.done { background: #fbbf24; }
+.b-dots span.now { background: #fff; transform: scale(1.3); }
+.b-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 4px 0 8px; }
+.b-empty { font-size: 1.1rem; line-height: 1.6; }
+
+.b-listen {
+    width: 88px; height: 88px; border-radius: 50%; background: #4f46e5; color: #fff; font-size: 2.4rem;
+    box-shadow: 0 0 0 10px rgba(129, 140, 248, 0.3); flex-shrink: 0;
+}
+.b-listen.small { width: auto; height: 48px; padding: 0 16px; border-radius: 16px; font-size: 1.2rem; box-shadow: none; }
+.b-help { background: rgba(255, 255, 255, 0.18); color: #fff; border-radius: 14px; padding: 8px 16px; font-weight: 800; min-height: 44px; }
+
+.b-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 12px; width: 100%; }
+.b-choice {
+    background: #fff; color: #1e1b4b; border-radius: 22px; min-height: 100px; padding: 8px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    box-shadow: 0 5px 0 #c7d2fe; font-weight: 900;
+}
+.b-choice.right { background: #bbf7d0; box-shadow: 0 5px 0 #22c55e; }
+.b-choice.hint, .b-cell.hint, .b-tile2.hint { animation: bHint 0.8s ease-in-out infinite; }
+@keyframes bHint { 0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.9); } 50% { box-shadow: 0 0 0 10px rgba(251, 191, 36, 0.35); } }
+.b-shake { animation: shakeX 0.4s ease-in-out; }
+
+.b-syl { font-size: 2.6rem; line-height: 1.3; }
+.b-letter { font-size: 3.2rem; line-height: 1.1; }
+.b-word { font-size: 3.4rem; color: #fff; font-weight: 700; line-height: 1.4; text-align: center; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
+.b-sentence { font-size: 2.3rem; color: #fff; font-weight: 700; line-height: 1.6; text-align: center; background: rgba(255, 255, 255, 0.12); border-radius: 22px; padding: 14px 18px; }
+.b-pic { font-size: 3.2rem; line-height: 1; }
+.b-pic-big { font-size: 5.2rem; line-height: 1; }
+.b-pic-big.small { font-size: 3.6rem; }
+
+/* 🫧 בועות */
+.b-bubbles { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; width: 100%; padding: 10px; }
+.b-bubble {
+    width: 104px; height: 104px; border-radius: 50%; min-height: 0; font-size: 3rem;
+    background: radial-gradient(circle at 32% 28%, #ffffff 0%, #e0f2fe 30%, #7dd3fc 100%);
+    box-shadow: inset -6px -8px 14px rgba(14, 116, 144, 0.25), 0 6px 16px rgba(0, 0, 0, 0.2);
+    animation: bFloat 3.2s ease-in-out infinite; animation-delay: var(--d, 0s);
+}
+@keyframes bFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+.b-bubble.pop { animation: bPop 0.35s ease-out forwards; }
+@keyframes bPop { to { transform: scale(1.5); opacity: 0; } }
+
+/* 🔍 תפוס את האות */
+.b-target { font-size: 4.2rem; background: #fff; color: #1e1b4b; border-radius: 22px; width: 104px; height: 104px; display: flex; align-items: center; justify-content: center; box-shadow: 0 5px 0 #fbbf24; }
+.b-grid12 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.b-cell { background: #fff; color: #1e1b4b; border-radius: 18px; height: 72px; font-size: 2.4rem; box-shadow: 0 4px 0 #c7d2fe; }
+.b-cell.found { background: #bbf7d0; box-shadow: 0 4px 0 #22c55e; transform: scale(0.94); }
+
+/* 🍪 המפלצת */
+.b-monster { transition: transform 0.2s; }
+.b-monster.chomp { animation: bChomp 0.6s ease-in-out; }
+.b-monster.yuck { animation: shakeX 0.5s ease-in-out; }
+@keyframes bChomp { 0%, 100% { transform: scale(1); } 30% { transform: scale(1.15, 0.9); } 60% { transform: scale(0.95, 1.08); } }
+.b-cookies .b-choice { min-height: 110px; }
+.b-cookie { font-size: 1.8rem; }
+.b-choice.fly { animation: bFly 0.5s ease-in forwards; }
+@keyframes bFly { to { transform: translateY(-160px) scale(0.4); opacity: 0; } }
+
+/* 🚂 רכבת */
+.b-train { display: flex; align-items: flex-end; gap: 6px; transition: transform 1.2s ease-in; }
+.b-train.go { transform: translateX(-130vw); }
+.b-car {
+    min-width: 92px; height: 86px; border-radius: 16px 16px 8px 8px; background: #fff; color: #1e1b4b;
+    position: relative; box-shadow: 0 5px 0 #c7d2fe; margin-bottom: 12px;
+}
+.b-car::after { content: '● ●'; position: absolute; bottom: -18px; left: 0; right: 0; text-align: center; color: #1e1b4b; font-size: 1.1rem; letter-spacing: 18px; }
+.b-car.lit { background: #fde68a; box-shadow: 0 5px 0 #f59e0b; }
+.b-engine { font-size: 4rem; }
+.b-go { margin-top: 4px; }
+.b-pics3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* 🥁 תופים */
+.b-drum { width: 140px; height: 140px; border-radius: 50%; background: #fff; font-size: 4.6rem; box-shadow: 0 6px 0 #c7d2fe; }
+.b-drum.hit { animation: bChomp 0.25s ease-out; }
+.b-taps { min-height: 36px; font-size: 1.8rem; color: #fde047; letter-spacing: 6px; }
+.b-syls { display: flex; gap: 8px; }
+.b-syl-chip { background: #fde68a; color: #1e1b4b; border-radius: 14px; padding: 6px 14px; font-size: 1.8rem; font-weight: 700; }
+
+/* ✏️ ניקוד חסר */
+.b-gap { display: inline-block; border-bottom: 4px dashed #fde047; padding: 0 4px 8px; }
+.b-mark { font-size: 3rem; line-height: 1; }
+.b-mark-name { font-size: 0.8rem; color: #6d28d9; }
+
+/* 🧩 בונים מילה */
+.b-slots { display: flex; gap: 8px; }
+.b-slot { min-width: 84px; height: 76px; border: 3px dashed rgba(255, 255, 255, 0.6); border-radius: 16px; color: #fff; font-size: 2.4rem; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.b-tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.b-tile2 { min-width: 84px; height: 80px; background: #fff; color: #1e1b4b; border-radius: 18px; box-shadow: 0 5px 0 #c7d2fe; }
+.b-tile2.used { opacity: 0.25; }
+
+/* 😂 נכון / מצחיק */
+.b-yesno { grid-template-columns: 1fr 1fr; }
+.b-yesno .b-choice { font-size: 3rem; min-height: 120px; }
+.b-yesno .b-choice span { font-size: 1.2rem; }
+
+/* 👾 שמות למפלצות */
+.b-pseudo { grid-template-columns: 1fr 1fr; }
+.b-pseudo-opt { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.b-pseudo-opt .b-choice { min-height: 64px; font-size: 1.8rem; }
+
+/* סוף סבב */
+.b-end h2 { font-size: 1.8rem; }
+.b-big { font-size: 2.2rem; font-weight: 900; color: #b45309; }
+.b-btn { min-width: 76px; min-height: 64px; border-radius: 20px; background: #4f46e5; color: #fff; font-size: 1.6rem; font-weight: 900; padding: 8px 16px; box-shadow: 0 4px 0 #3730a3; }
+.b-btn-light { background: #eef2ff; color: #3730a3; box-shadow: 0 4px 0 #c7d2fe; }
+
+/* ---- 📖 קוראים לדרקון ---- */
+.b-read-top { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.b-read-pet { width: 104px; height: 104px; transition: transform 0.08s; }
+.b-read-pet.listening { filter: drop-shadow(0 0 12px rgba(253, 224, 71, 0.7)); }
+.b-read-title { color: #fff; font-size: 1.4rem; font-weight: 900; }
+.b-read-text { flex: 1; min-height: 0; overflow-y: auto; line-height: 2.2; align-items: flex-start; display: block; }
+.b-rw {
+    background: none; color: #1e1b4b; font-size: 2rem; font-weight: 700; padding: 0 4px; border-radius: 10px;
+    position: relative; min-height: 0; line-height: 1.5;
+}
+.b-rw.now { background: #fde047; }
+.b-rw.past { color: #94a3b8; }
+.b-rw.ok { color: #15803d; }
+.b-rw.practice::after, .b-rw.helped::after {
+    content: ''; position: absolute; top: -2px; left: 50%; transform: translateX(-50%);
+    width: 9px; height: 9px; border-radius: 50%; background: #f59e0b;
+}
+.b-rw.helped::after { background: #3b82f6; }
+.b-read-controls { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.b-mic {
+    width: 110px; height: 110px; border-radius: 50%; background: #ef4444; color: #fff; font-size: 3rem;
+    box-shadow: 0 0 0 12px rgba(239, 68, 68, 0.25); animation: nodePulse 1.6s ease-in-out infinite;
+}
+.b-mic-note { color: #e0e7ff; text-align: center; }
+.b-rec-bar { width: 100%; height: 10px; background: rgba(255, 255, 255, 0.2); border-radius: 999px; overflow: hidden; }
+.b-rec-bar > div { height: 100%; width: 100%; background: #ef4444; transform-origin: right; animation: bRecBar linear forwards; }
+@keyframes bRecBar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.b-next { width: 100%; }
+.b-read-msg { color: #fff; font-size: 1.15rem; font-weight: 800; text-align: center; line-height: 1.5; }
+
+@media (max-height: 700px) {
+    .b-dragon { width: 84px; height: 84px; }
+    .b-dragon .pet-svg { width: 84px; height: 84px; }
+    .b-choice { min-height: 84px; }
+    .b-bubble { width: 88px; height: 88px; font-size: 2.6rem; }
+    .b-pic-big { font-size: 4rem; }
+    .b-word { font-size: 2.8rem; }
+    .b-listen { width: 72px; height: 72px; font-size: 2rem; }
+}
+
+/* קוראים לדרקון: טקסט גדול יותר, תיבה בגודל התוכן */
+.b-read-text { flex: 0 1 auto; max-height: 52vh; }
+.b-rw { font-size: 2.3rem; }
+.b-read-controls .fx-link { color: #e0e7ff; text-decoration: underline; }

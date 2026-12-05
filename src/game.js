@@ -11,6 +11,7 @@ import { CATEGORIES, letterAt } from './categories.js';
 import { isCorrect, normalizeWord, stripPrefix, checkText, cleanHebrewChars } from './spell.js';
 import { pack } from './offline.js';
 import { callStructured, aiAvailable } from './providers.js';
+import { B_GAMES, B_GAME_LABELS } from './beginners.js';
 
 // ---------------------------------------------------------------------------
 // ימים (לפי שעון ישראל)
@@ -94,6 +95,15 @@ const TASKS = {
   boss: 'קרב במפת המפלצות',
   writer: 'פסקה קצרה',
 };
+// מתחילים: 3 משחקים שמתחלפים כל יום (תמיד אחד של קריאה)
+function beginnerMission(childId, day) {
+  const h = hashNum(`b${childId}:${day}`);
+  const sound = ['bubbles', 'niqqud', 'feed', 'first', 'catch', 'drums'];
+  const word = ['train', 'picture', 'missing', 'build', 'monsters'];
+  const read = ['silly', 'read'];
+  return [`b-${sound[h % sound.length]}`, `b-${word[(h >>> 3) % word.length]}`, `b-${read[(h >>> 7) % read.length]}`];
+}
+
 function missionKinds(childId, day, hasMistakes) {
   const h = hashNum(`${childId}:${day}`);
   return [
@@ -401,7 +411,7 @@ export function registerGameRoutes(app, deps) {
   const { wrap, aiCtx, requireChild, requireParent, upsertMistake, saveParagraphMistake, findBankItem, getMistakes } = deps;
 
   // ---- רישום פעילות (מצב שהסתיים) ----
-  const KINDS = new Set(['game', 'corrections', 'detective', 'writer', 'boss', 'speed', 'dictation', 'roots', 'challenge']);
+  const KINDS = new Set(['game', 'corrections', 'detective', 'writer', 'boss', 'speed', 'dictation', 'roots', 'challenge', ...B_GAMES.map((g) => `b-${g}`)]);
   app.post('/api/activity', requireChild, wrap(async (req, res) => {
     const kind = String(req.body?.kind || '');
     if (!KINDS.has(kind)) return res.status(400).json({ error: 'סוג פעילות לא מוכר' });
@@ -417,9 +427,13 @@ export function registerGameRoutes(app, deps) {
     const days = await playedDays(child.id, addDays(today, -70));
     const todayKinds = new Set((await query(`SELECT kind FROM activity WHERE child_id = $1 AND day = $2`, [child.id, today])).rows.map((r) => r.kind));
     const { rows: [mc] } = await query(`SELECT count(*)::int AS n FROM mistakes WHERE child_id = $1 AND mastered = false`, [child.id]);
-    const kinds = (meta.mission?.day === today && meta.mission.kinds) || missionKinds(child.id, today, mc.n > 0);
-    if (meta.mission?.day !== today) { meta.mission = { day: today, kinds }; await saveMeta(child.id, meta); }
-    const tasks = kinds.map((k) => ({ kind: k, label: TASKS[k], done: todayKinds.has(k) || (k === 'game' && todayKinds.has('corrections')) }));
+    const beginner = meta.track === 'beginner';
+    const fresh = beginner ? beginnerMission(child.id, today) : missionKinds(child.id, today, mc.n > 0);
+    // משימה ששמורה מהמסלול השני (ההורה החליף מסלול) – בונים מחדש
+    const saved = meta.mission?.day === today && meta.mission.kinds;
+    const kinds = saved && saved.every((k) => k.startsWith('b-') === beginner) ? saved : fresh;
+    if (meta.mission?.day !== today || meta.mission.kinds !== kinds) { meta.mission = { day: today, kinds }; await saveMeta(child.id, meta); }
+    const tasks = kinds.map((k) => ({ kind: k, label: TASKS[k] || B_GAME_LABELS[k.slice(2)], done: todayKinds.has(k) || (k === 'game' && todayKinds.has('corrections')) }));
     const chest = (meta.chests || {})[today] || null;
 
     const { streak, freezeDays } = computeStreak(days, today);

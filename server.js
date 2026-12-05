@@ -14,6 +14,7 @@ import { offlineCheckParagraph, offlineItem } from './src/offline.js';
 import { validateKey, testConnection, lastError, aiLog } from './src/providers.js';
 import * as ai from './src/ai.js';
 import { registerGameRoutes, recordActivity } from './src/game.js';
+import { registerBeginnerRoutes } from './src/beginners.js';
 import {
   GOOGLE_CLIENT_ID, DEV_LOGIN, initSecrets, loadSession, requireLogin, requireParent, requireChild,
   verifyGoogleCredential, isEmailAllowed, upsertAccount, createSession, destroySession,
@@ -96,7 +97,10 @@ app.get('/api/me', requireLogin, wrap(async (req, res) => {
   res.json({
     role,
     account: { email: account.email, name: account.name, picture: account.picture },
-    child: child && { id: child.id, name: child.name, gender: child.gender, avatar: child.avatar },
+    child: child && {
+      id: child.id, name: child.name, gender: child.gender, avatar: child.avatar,
+      track: (await query(`SELECT meta->>'track' AS track FROM children WHERE id = $1`, [child.id])).rows[0]?.track || 'advanced',
+    },
     children,
     ai: { hasKey: Boolean(account.geminiKeyEnc), available: ai.aiAvailable(aiCtx(req)), model: account.geminiKeyEnc ? ai.modelName(aiCtx(req)) : null },
   });
@@ -606,6 +610,8 @@ app.get('/api/parents/summary', requireParent, wrap(async (req, res) => {
 registerGameRoutes(app, {
   wrap, aiCtx, requireChild, requireParent, upsertMistake, saveParagraphMistake, findBankItem, getMistakes,
 });
+// מסלול מתחילים (כיתה א') – src/beginners.js
+registerBeginnerRoutes(app, { wrap, aiCtx, requireChild, requireParent, requireLogin });
 
 // ---------------------------------------------------------------------------
 app.use(express.static(path.join(here, 'public'), { extensions: ['html'] }));

@@ -200,6 +200,41 @@ async function migrate() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       PRIMARY KEY (code, child_id)
     )`,
+    // מסלול מתחילים: תשובות לפי מיומנות, צלילים שההורה הקליט, והקלטות קריאה של הילד
+    `CREATE TABLE IF NOT EXISTS b_attempts (
+      id SERIAL PRIMARY KEY,
+      child_id INT NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+      skill TEXT NOT NULL,
+      correct BOOLEAN NOT NULL,
+      chosen TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS b_attempts_child_idx ON b_attempts (child_id, created_at)`,
+    `CREATE TABLE IF NOT EXISTS audio_clips (
+      account_id INT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      key TEXT NOT NULL,
+      mime TEXT NOT NULL,
+      data TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (account_id, key)
+    )`,
+    `CREATE TABLE IF NOT EXISTS tts_cache (
+      key TEXT PRIMARY KEY,
+      text TEXT NOT NULL,
+      mime TEXT NOT NULL,
+      data TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`,
+    `CREATE TABLE IF NOT EXISTS reading_recordings (
+      id SERIAL PRIMARY KEY,
+      child_id INT NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+      text TEXT NOT NULL,
+      mime TEXT NOT NULL,
+      data TEXT NOT NULL,
+      ms INT NOT NULL DEFAULT 0,
+      result JSONB,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`,
   ];
   for (const s of statements) await query(s);
 }

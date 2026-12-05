@@ -120,6 +120,7 @@ const TASK_ACTIONS = {
 };
 
 function runTask(kind) {
+    if (kind.startsWith('b-') && window.bStartGame) return bStartGame(kind.slice(2));
     (TASK_ACTIONS[kind] || (() => {}))();
 }
 
@@ -133,7 +134,10 @@ async function renderHome() {
     }
     applyEquip(HOME.equip);
     setServerStars(HOME.stars);
-    box.innerHTML = homeHtml(HOME);
+    // מסלול מתחילים (כיתה א') מקבל מסך בית משלו
+    const beginner = ME.child.track === 'beginner' && window.bHomeHtml;
+    document.body.classList.toggle('track-beginner', Boolean(beginner));
+    box.innerHTML = beginner ? bHomeHtml(HOME) : homeHtml(HOME);
 }
 window.renderHome = renderHome;
 

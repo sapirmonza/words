@@ -18,11 +18,16 @@ import { kvGet, kvSet } from './db.js';
 import { cleanHebrewChars } from './spell.js';
 
 /** מנקה תווים זרים מכל המחרוזות בתשובה של המודל (לפני האימות מול המילון) */
-function deepClean(v) {
-  if (typeof v === 'string') return cleanHebrewChars(v);
-  if (Array.isArray(v)) return v.map(deepClean);
-  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deepClean(x)]));
+// keepNiqqud: בתוכן למתחילים הניקוד הוא העיקר – מנקים רק תווים זרים, לא את הניקוד
+function deepClean(v, keepNiqqud = false) {
+  if (typeof v === 'string') return keepNiqqud ? cleanForeignOnly(v) : cleanHebrewChars(v);
+  if (Array.isArray(v)) return v.map((x) => deepClean(x, keepNiqqud));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deepClean(x, keepNiqqud)]));
   return v;
+}
+// אותיות מוכנות עם ניקוד -> אות + ניקוד, ומחיקת תווים בלתי נראים (בלי לגעת בניקוד עצמו)
+function cleanForeignOnly(s) {
+  return String(s ?? '').replace(/[\uFB1D-\uFB4F]/g, (c) => c.normalize('NFKD')).replace(/[\u00AD\u200B\u2060\uFEFF]/g, '');
 }
 
 export class AiError extends Error {
@@ -208,7 +213,7 @@ function withTimeout(promise, ms) {
 }
 
 /** קריאה למודל אחד, עם 3 דרכים לקבל JSON (מהמדויקת לגמישה) */
-async function callModel(client, model, { system, parts, schema, timeoutMs = CALL_TIMEOUT_MS }) {
+async function callModel(client, model, { system, parts, schema, timeoutMs = CALL_TIMEOUT_MS, keepNiqqud = false }) {
   const jsonSchema = toJsonSchema(schema);
   const schemaText = `\n\nReturn ONLY a JSON object (no markdown) that matches this JSON Schema:\n${JSON.stringify(jsonSchema)}`;
   const strategies = [
@@ -235,7 +240,7 @@ async function callModel(client, model, { system, parts, schema, timeoutMs = CAL
       continue;
     }
     try {
-      return schema.parse(deepClean(JSON.parse(text)));
+      return schema.parse(deepClean(JSON.parse(text), keepNiqqud));
     } catch (err) {
       console.warn(`[ai] ${model} strategy ${i + 1}: unexpected JSON: ${String(err.message).slice(0, 300)}`);
       lastErr = new AiError(`JSON לא צפוי: ${String(err.message).slice(0, 200)}`);
@@ -266,8 +271,8 @@ function coolModel(st, model, err) {
   console.warn(`[ai] ${model}: ${err.message} – skipping it for ${Math.round(ms / SEC)}s`);
 }
 
-/** content: string | Array<{type:'text', text} | {type:'image', mediaType, base64}> */
-export async function callStructured({ system, content, schema, task = 'ai' }, ctx) {
+/** content: string | Array<{type:'text', text} | {type:'image'|'audio', mediaType, base64}> */
+export async function callStructured({ system, content, schema, task = 'ai', keepNiqqud = false }, ctx) {
   if (!ctx?.key) throw new AiError('AI is not configured for this family');
   if (!aiAvailable(ctx)) throw new AiError('ה-AI בהפסקה קצרה – ממשיכים בינתיים בלי AI', { rateLimited: true });
   const st = await stateFor(ctx.key);
@@ -279,7 +284,7 @@ export async function callStructured({ system, content, schema, task = 'ai' }, c
     return fail(ctx, st, task, mapError(err));
   }
   const parts = (typeof content === 'string' ? [{ type: 'text', text: content }] : content)
-    .map((c) => (c.type === 'image' ? { inlineData: { mimeType: c.mediaType, data: c.base64 } } : { text: c.text }));
+    .map((c) => (c.type === 'image' || c.type === 'audio' ? { inlineData: { mimeType: c.mediaType, data: c.base64 } } : { text: c.text }));
 
   const start = Date.now();
   const tried = [];
@@ -293,7 +298,7 @@ export async function callStructured({ system, content, schema, task = 'ai' }, c
     }
     const t0 = Date.now();
     try {
-      const out = await callModel(client, model, { system, parts, schema, timeoutMs: Math.min(CALL_TIMEOUT_MS, left) });
+      const out = await callModel(client, model, { system, parts, schema, keepNiqqud, timeoutMs: Math.min(CALL_TIMEOUT_MS, left) });
       if (st.good[0] !== model) console.log(`[ai] using model ${model}`);
       markGood(st, model);
       delete st.cool[model];
@@ -317,6 +322,30 @@ export async function callStructured({ system, content, schema, task = 'ai' }, c
     `כל מודלי Gemini לא זמינים כרגע – ממשיכים בינתיים בלי AI. (${tried.join(' | ')})`,
     { overloaded: !allRateLimited, rateLimited: allRateLimited },
   ));
+}
+
+// ---- קול של Gemini (TTS): מחזיר PCM של 24kHz, או זורק שגיאה ----
+const TTS_MODELS = ['gemini-2.5-flash-preview-tts', 'gemini-2.5-flash-tts'];
+export async function generateSpeech(text, ctx, { voice = 'Sulafat' } = {}) {
+  if (!ctx?.key) throw new AiError('AI is not configured for this family');
+  const client = await getClient(ctx.key);
+  let lastErr = null;
+  for (const model of TTS_MODELS) {
+    try {
+      const res = await withTimeout(client.models.generateContent({
+        model,
+        contents: [{ role: 'user', parts: [{ text: `Read aloud in Hebrew, slowly, softly and warmly, like a kind first-grade teacher, exactly as written with its niqqud: ${text}` }] }],
+        config: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
+      }), 25000);
+      const part = res?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+      if (part) return { data: part.inlineData.data, mime: part.inlineData.mimeType || 'audio/L16;rate=24000', model };
+      lastErr = new AiError('no audio in TTS response');
+    } catch (err) {
+      lastErr = mapError(err);
+      if (lastErr.badKey) break;
+    }
+  }
+  throw lastErr || new AiError('TTS failed');
 }
 
 // השגיאה האחרונה של כל מפתח – מוצגת באזור ההורים כדי שאפשר יהיה להבין מה קרה

@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>אזור הורים – אלוף הכתיב</title>
     <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Hebrew:wght@500;700&display=swap" rel="stylesheet">
+    <script src="recorder.js"></script>
     <meta name="theme-color" content="#312e81">
     <style>
         :root {
@@ -82,6 +84,15 @@
         ol.steps { padding-right: 20px; font-size: 0.88rem; font-weight: 600; display: flex; flex-direction: column; gap: 4px; }
         .note { background: #fffbeb; border: 2px solid #fcd34d; border-radius: 12px; padding: 10px; font-size: 0.82rem; font-weight: 600; color: #78350f; }
         @media (max-width: 420px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+        .b-pick-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+        .b-pick { position: relative; min-width: 44px; min-height: 44px; background: #f1f5f9; color: #475569; font-size: 1.3rem; font-family: 'Noto Serif Hebrew', serif; }
+        .b-pick.wide { font-size: 0.95rem; font-family: inherit; }
+        .b-pick.on { background: #4f46e5; color: #fff; }
+        .b-pick i { position: absolute; top: 3px; left: 3px; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #fff; }
+        .studio-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 8px; }
+        .studio-item { border: 2px solid #e2e8f0; border-radius: 12px; padding: 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+        .studio-item.done { border-color: #10b981; background: #f0fdf4; }
+        .studio-text { font-size: 1.7rem; font-family: 'Noto Serif Hebrew', serif; }
     </style>
 </head>
 <body>
@@ -114,6 +125,17 @@
                 <button class="btn-primary" onclick="addChild(this)">➕ הוספה</button>
             </div>
             <div class="muted">📱 <b>חיבור הטלפון של הילד:</b> לוחצים "חבר מכשיר", ובטלפון של הילד פותחים את האתר ומקלידים את הקוד (תקף ל-15 דקות). המכשיר יישאר מחובר. לילד אין צורך בחשבון Google.</div>
+        </div>
+
+        <!-- מסלול מתחילים (כיתה א') -->
+        <div class="card hidden" id="beginner-card">
+            <h2>🐣 מסלול והתקדמות בקריאה</h2>
+            <div class="tabs" id="beginner-tabs"></div>
+            <div id="beginner" style="display:flex; flex-direction:column; gap:10px;"></div>
+        </div>
+        <div class="card hidden" id="studio-card">
+            <h2>🎙️ אולפן הקלטות – צלילי אותיות והברות</h2>
+            <div id="studio" style="display:flex; flex-direction:column; gap:10px;"></div>
         </div>
 
         <!-- סיכום שבועי -->
@@ -251,6 +273,7 @@
         renderBank();
         loadDevices();
         loadWeekly();
+        loadBeginner();
         loadRewards();
     }
 
@@ -645,6 +668,210 @@
     }
 
     load().catch(e => console.warn(e.message));
+
+    // =====================================================================
+    // מסלול מתחילים (כיתה א'): מסלול לכל ילד, "מה למדנו בכיתה", התקדמות, הקלטות, אולפן
+    // =====================================================================
+    let bChild = null;
+    const B_STAGE_NAMES = { 1: 'שלב 1', 2: 'שלב 2', 3: 'שלב 3', 4: 'שלב 4', 5: 'שלב 5' };
+    const B_LEVEL = { mastered: ['#22c55e', 'נשלטת'], learning: ['#f59e0b', 'בתהליך'], weak: ['#ef4444', 'חלשה'], new: ['#cbd5e1', 'עוד לא תורגלה'] };
+
+    async function loadBeginner() {
+        const card = document.getElementById('beginner-card');
+        card.classList.toggle('hidden', !selectedChild);
+        if (!selectedChild) return;
+        document.getElementById('beginner-tabs').innerHTML = summary.children.length > 1
+            ? summary.children.map(c => `<button class="tab ${c.id === selectedChild ? 'active' : ''}" onclick="selectChild(${c.id})">${esc(c.avatar)} ${esc(c.name)}</button>`).join('')
+            : '';
+        try {
+            bChild = await api(`/api/parents/b/child/${selectedChild}`);
+        } catch (e) {
+            document.getElementById('beginner').innerHTML = `<span class="warn">⚠️ ${esc(e.message)}</span>`;
+            return;
+        }
+        renderBeginner();
+        loadStudio();
+    }
+
+    function renderBeginner() {
+        const b = bChild;
+        const isB = b.track === 'beginner';
+        const L = new Set(b.learned.letters);
+        const V = new Set(b.learned.vowels);
+        let html = `<div class="row">
+            <button class="tab ${!isB ? 'active' : ''}" onclick="setTrack('advanced')">🐉 מתקדמים</button>
+            <button class="tab ${isB ? 'active' : ''}" onclick="setTrack('beginner')">🐣 מתחילים (כיתה א')</button>
+        </div>`;
+        if (!isB) {
+            document.getElementById('beginner').innerHTML = html + '<div class="muted">המסלול הרגיל: כתיב, פסקאות, מפת מפלצות. מתאים לכיתה ב\' ומעלה.</div>';
+            document.getElementById('studio-card').classList.add('hidden');
+            return;
+        }
+        const stages = [1, 2, 3, 4, 5];
+        html += `<div class="muted">סמנו מה כבר למדו בכיתה – המשחקים ישתמשו רק בזה. (ברירת המחדל: שלבים 1–2)</div>
+            <b>אותיות</b>
+            ${stages.map(st => {
+                const ls = b.letters.filter(l => l.stage === st);
+                if (!ls.length) return '';
+                return `<div class="b-pick-row"><span class="muted">${B_STAGE_NAMES[st]}</span>${ls.map(l => {
+                    const s = b.letterStats[l.id];
+                    const lv = s ? B_LEVEL[s.level] : null;
+                    return `<button class="b-pick ${L.has(l.id) ? 'on' : ''}" data-l="${l.id}" title="${esc(l.name)}${s ? ' · ' + lv[1] + (s.pct != null ? ' ' + s.pct + '%' : '') : ''}">
+                        ${esc(l.ch)}${s && L.has(l.id) ? `<i style="background:${lv[0]}"></i>` : ''}</button>`;
+                }).join('')}</div>`;
+            }).join('')}
+            <b>ניקוד</b>
+            <div class="b-pick-row">${b.vowels.map(v => {
+                const s = b.vowelStats[v.id];
+                const lv = s ? B_LEVEL[s.level] : null;
+                return `<button class="b-pick wide ${V.has(v.id) ? 'on' : ''}" data-v="${v.id}">${esc(v.name)}${s && V.has(v.id) ? `<i style="background:${lv[0]}"></i>` : ''}</button>`;
+            }).join('')}</div>
+            <div class="row">
+                <button class="btn-primary" onclick="saveLearned(this)">שמירת "מה למדנו"</button>
+                <button class="btn-light btn-sm" onclick="selectStage(2)">עד שלב 2</button>
+                <button class="btn-light btn-sm" onclick="selectStage(3)">עד שלב 3</button>
+                <button class="btn-light btn-sm" onclick="selectStage(5)">הכול</button>
+            </div>
+            <div class="muted">הנקודה על אות: <span style="color:#22c55e">●</span> נשלטת · <span style="color:#f59e0b">●</span> בתהליך · <span style="color:#ef4444">●</span> חלשה</div>
+            ${b.confused.length ? `<div class="note">🔀 <b>מתבלבל השבוע:</b> ${b.confused.map(c => {
+                const [a, z] = c.pair.split('↔').map(id => (b.letters.find(l => l.id === id) || {}).ch || id);
+                return `${esc(a)}↔${esc(z)} (${c.n})`;
+            }).join(' · ')}</div>` : ''}
+            <div class="row">
+                <label class="muted"><input type="checkbox" id="b-ai" ${b.aiReading ? 'checked' : ''} onchange="saveBSetting({ aiReading: this.checked })"> בדיקת הקריאה בקול עם AI (Gemini)</label>
+            </div>
+            <div class="row">
+                <span class="muted">הצעה להפסקה אחרי</span>
+                <select id="b-break" onchange="saveBSetting({ breakMin: this.value })" style="min-height:40px; border:2px solid #c7d2fe; border-radius:10px; font-family:inherit;">
+                    ${[5, 10, 15, 20, 30].map(n => `<option value="${n}" ${b.breakMin === n ? 'selected' : ''}>${n} דקות</option>`).join('')}
+                </select>
+            </div>
+            <b>📖 הקלטות קריאה אחרונות</b>
+            <div class="muted">נשמרות 30 ההקלטות האחרונות, עד 14 יום, ואז נמחקות לבד.</div>
+            ${b.recordings.length ? b.recordings.map(r => {
+                const ws = r.result && r.result.words;
+                const words = ws ? r.text.split(/\s+/).map((w, i) => {
+                    const st = (ws[i] || {}).status;
+                    return `<span class="${st === 'ok' || st === 'almost' ? 'right' : st ? 'wrong' : ''}" title="${esc((ws[i] || {}).heard || '')}">${esc(w)}</span>`;
+                }).join(' ') : esc(r.text);
+                return `<div class="para">
+                    <div class="meta"><span>${new Date(r.created_at).toLocaleString('he-IL')}</span><span>${Math.round(r.ms / 1000)} שנ'</span></div>
+                    <div class="text" style="font-size:1.1rem;">${words}</div>
+                    ${r.result ? `<div class="muted">💬 ${esc(r.result.praise || '')}</div>` : '<div class="muted">(בלי בדיקת AI)</div>'}
+                    <div class="row"><audio controls preload="none" src="/api/parents/b/recording/${r.id}" style="max-width:100%; height:36px;"></audio>
+                    <button class="btn-danger btn-sm" onclick="deleteRecording(${r.id})">🗑️</button></div>
+                </div>`;
+            }).join('') : '<div class="muted">עוד אין הקלטות.</div>'}`;
+        const box = document.getElementById('beginner');
+        box.innerHTML = html;
+        box.querySelectorAll('.b-pick').forEach(btn => { btn.onclick = () => btn.classList.toggle('on'); });
+        document.getElementById('studio-card').classList.remove('hidden');
+    }
+
+    function selectStage(n) {
+        document.querySelectorAll('#beginner .b-pick').forEach(btn => {
+            const item = btn.dataset.l ? bChild.letters.find(l => l.id === btn.dataset.l) : bChild.vowels.find(v => v.id === btn.dataset.v);
+            btn.classList.toggle('on', item && item.stage <= n);
+        });
+    }
+
+    async function setTrack(track) {
+        await api('/api/parents/child-settings', { childId: selectedChild, track }, 'PUT');
+        await loadBeginner();
+    }
+
+    async function saveLearned(btn) {
+        const letters = [...document.querySelectorAll('#beginner .b-pick.on[data-l]')].map(b => b.dataset.l);
+        const vowels = [...document.querySelectorAll('#beginner .b-pick.on[data-v]')].map(b => b.dataset.v);
+        if (!letters.length) return alert('צריך לסמן לפחות אות אחת');
+        btn.disabled = true;
+        try {
+            await api('/api/parents/child-settings', { childId: selectedChild, learned: { letters, vowels } }, 'PUT');
+            await loadBeginner();
+        } catch (e) { alert(e.message); } finally { btn.disabled = false; }
+    }
+
+    async function saveBSetting(patch) {
+        try { await api('/api/parents/child-settings', { childId: selectedChild, ...patch }, 'PUT'); } catch (e) { alert(e.message); }
+    }
+
+    async function deleteRecording(id) {
+        if (!confirm('למחוק את ההקלטה? אי אפשר לשחזר.')) return;
+        await api(`/api/parents/b/recording/${id}`, null, 'DELETE');
+        loadBeginner();
+    }
+
+    // ---------------- 🎙️ אולפן הקלטות ----------------
+    let studioClips = new Set();
+    let studioRec = null;
+
+    function studioList() {
+        const b = bChild;
+        const L = b.letters.filter(l => b.learned.letters.includes(l.id));
+        const sounds = [];
+        b.vowels.filter(v => b.learned.vowels.includes(v.id) && v.sound).forEach(v => { if (!sounds.some(s => s.sound === v.sound)) sounds.push(v); });
+        const items = [];
+        // אות סופית ואות שקטה – מקליטים את השם ("מֵם סוֹפִית"); שאר האותיות – את הצליל
+        L.forEach(l => items.push({ key: `L:${l.id}`, text: l.silent || l.final ? l.name : l.ch + 'ְ', hint: l.silent || l.final ? 'אומרים את שם האות' : `הצליל של ${l.name} (לא השם)`, group: 'אותיות' }));
+        L.filter(l => !l.final).forEach(l => sounds.forEach(v => items.push({ key: `S:${l.id}:${v.sound}`, text: l.ch + v.mark, hint: '', group: 'הברות' })));
+        [['P:bravo', 'כָּל הַכָּבוֹד!'], ['P:great', 'יוֹפִי!'], ['P:champ', bChild.child.gender === 'girl' ? 'אַלּוּפָה!' : 'אַלּוּף!']].forEach(([key, text]) => items.push({ key, text, hint: '', group: 'מילות עידוד' }));
+        return items;
+    }
+
+    async function loadStudio() {
+        if (!bChild || bChild.track !== 'beginner') return;
+        try {
+            const r = await api('/api/parents/b/clips');
+            studioClips = new Set(r.clips.map(c => c.key));
+        } catch (e) { return; }
+        renderStudio();
+    }
+
+    function renderStudio() {
+        const items = studioList();
+        const done = items.filter(i => studioClips.has(i.key)).length;
+        const groups = [...new Set(items.map(i => i.group))];
+        document.getElementById('studio').innerHTML = `
+            <div class="muted">המשחק ישמיע את הקול שלך במקום הקול של הטלפון (שמבטא אותיות והברות לא נכון). לוחצים 🎙️, אומרים, וזה נשמר לבד (עד 3 שניות).</div>
+            <div class="stat" style="text-align:right;"><b>${done}/${items.length}</b><span>הוקלטו</span></div>
+            ${groups.map(gname => `<details ${gname === 'אותיות' ? 'open' : ''}><summary>${gname} (${items.filter(i => i.group === gname && studioClips.has(i.key)).length}/${items.filter(i => i.group === gname).length})</summary>
+                <div class="studio-grid">${items.filter(i => i.group === gname).map(i => `
+                    <div class="studio-item ${studioClips.has(i.key) ? 'done' : ''}" id="st-${i.key.replace(/[:]/g, '_')}">
+                        <span class="studio-text">${esc(i.text)}</span>
+                        ${i.hint ? `<span class="muted" style="font-size:0.7rem;">${esc(i.hint)}</span>` : ''}
+                        <span class="row" style="gap:4px; flex-wrap:nowrap;">
+                            <button class="btn-primary btn-sm" onclick="studioRecord('${i.key}', this)">🎙️</button>
+                            ${studioClips.has(i.key) ? `<button class="btn-light btn-sm" onclick="studioPlay('${i.key}')">▶</button>` : ''}
+                        </span>
+                    </div>`).join('')}</div></details>`).join('')}`;
+    }
+
+    async function studioRecord(key, btn) {
+        if (studioRec) return;
+        if (!window.WavRecorder || !navigator.mediaDevices) return alert('אי אפשר להקליט בדפדפן הזה');
+        btn.textContent = '🔴';
+        btn.disabled = true;
+        try {
+            studioRec = await WavRecorder.start({ maxMs: 2600 });
+        } catch (e) {
+            btn.textContent = '🎙️'; btn.disabled = false; studioRec = null;
+            return alert('צריך לאשר את המיקרופון');
+        }
+        setTimeout(async () => {
+            const out = await studioRec.stop();
+            studioRec = null;
+            try {
+                await api('/api/parents/b/clip', { key, mime: out.mime, base64: out.base64 }, 'PUT');
+                studioClips.add(key);
+                new Audio(out.url).play().catch(() => {});
+            } catch (e) { alert(e.message); }
+            renderStudio();
+        }, 2400);
+    }
+
+    function studioPlay(key) {
+        new Audio('/api/b/clip/' + encodeURIComponent(key) + '?t=' + Date.now()).play().catch(() => {});
+    }
 </script>
 </body>
 </html>
