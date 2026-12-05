@@ -148,25 +148,89 @@ function hanukkahFor(today) {
 // החנות וחיית הכתיב
 // ---------------------------------------------------------------------------
 export const SHOP = [
-  { id: 'hat-top', kind: 'hat', name: 'כובע צילינדר', icon: '🎩', price: 40 },
-  { id: 'hat-crown', kind: 'hat', name: 'כתר', icon: '👑', price: 120 },
+  // כובעים
+  { id: 'hat-party', kind: 'hat', name: 'כובע מסיבה', icon: '🥳', price: 25 },
   { id: 'hat-cap', kind: 'hat', name: 'כובע מצחייה', icon: '🧢', price: 30 },
-  { id: 'hat-glasses', kind: 'hat', name: 'משקפי שמש', icon: '🕶️', price: 25 },
-  { id: 'hat-bow', kind: 'hat', name: 'פפיון', icon: '🎀', price: 25 },
-  { id: 'theme-night', kind: 'theme', name: 'מצב לילה', icon: '🌙', price: 80 },
+  { id: 'hat-beanie', kind: 'hat', name: 'כובע גרב', icon: '🧶', price: 35 },
+  { id: 'hat-top', kind: 'hat', name: 'כובע צילינדר', icon: '🎩', price: 40 },
+  { id: 'hat-flowers', kind: 'hat', name: 'זר פרחים', icon: '🌸', price: 40 },
+  { id: 'hat-chef', kind: 'hat', name: 'כובע שף', icon: '🍳', price: 45 },
+  { id: 'hat-cowboy', kind: 'hat', name: 'כובע בוקרים', icon: '🤠', price: 55 },
+  { id: 'hat-headphones', kind: 'hat', name: 'אוזניות', icon: '🎧', price: 60 },
+  { id: 'hat-pirate', kind: 'hat', name: 'כובע פיראטים', icon: '🏴', price: 65 },
+  { id: 'hat-wizard', kind: 'hat', name: 'כובע קוסמים', icon: '🧙', price: 70 },
+  { id: 'hat-unicorn', kind: 'hat', name: 'קרן של חד-קרן', icon: '🦄', price: 85 },
+  { id: 'hat-viking', kind: 'hat', name: 'קסדת ויקינגים', icon: '⚔️', price: 90 },
+  { id: 'hat-crown', kind: 'hat', name: 'כתר', icon: '👑', price: 120 },
+  { id: 'hat-halo', kind: 'hat', name: 'הילה זוהרת', icon: '😇', price: 150 },
+  // פנים
+  { id: 'hat-glasses', kind: 'face', name: 'משקפי שמש', icon: '🕶️', price: 25 },
+  { id: 'face-nerd', kind: 'face', name: 'משקפי חנון', icon: '🤓', price: 30 },
+  { id: 'face-patch', kind: 'face', name: 'רטייה של פיראט', icon: '🏴', price: 35 },
+  { id: 'face-3d', kind: 'face', name: 'משקפי תלת-ממד', icon: '🎬', price: 40 },
+  { id: 'face-stars', kind: 'face', name: 'משקפי כוכבים', icon: '🤩', price: 45 },
+  { id: 'face-monocle', kind: 'face', name: 'מונוקל', icon: '🧐', price: 50 },
+  { id: 'face-mask', kind: 'face', name: 'מסכת גיבור-על', icon: '🦸', price: 60 },
+  // צוואר
+  { id: 'hat-bow', kind: 'neck', name: 'פפיון', icon: '🎀', price: 25 },
+  { id: 'neck-bandana', kind: 'neck', name: 'בנדנה', icon: '🔶', price: 30 },
+  { id: 'neck-bell', kind: 'neck', name: 'פעמון', icon: '🔔', price: 30 },
+  { id: 'neck-scarf', kind: 'neck', name: 'צעיף', icon: '🧣', price: 35 },
+  { id: 'neck-necklace', kind: 'neck', name: 'שרשרת פנינים', icon: '📿', price: 45 },
+  { id: 'neck-cape', kind: 'neck', name: 'גלימת גיבור', icon: '🦸', price: 90 },
+  { id: 'neck-medal', kind: 'neck', name: 'מדליית זהב', icon: '🏅', price: 100 },
+  // צבע לדרקון
+  { id: 'skin-sky', kind: 'skin', name: 'כחול שמיים', icon: '💙', price: 60 },
+  { id: 'skin-pink', kind: 'skin', name: 'ורוד', icon: '💗', price: 60 },
+  { id: 'skin-purple', kind: 'skin', name: 'סגול', icon: '💜', price: 60 },
+  { id: 'skin-red', kind: 'skin', name: 'אדום אש', icon: '🔥', price: 120 },
+  { id: 'skin-gold', kind: 'skin', name: 'זהב', icon: '💛', price: 200 },
+  { id: 'skin-galaxy', kind: 'skin', name: 'גלקסיה', icon: '🌌', price: 250 },
+  { id: 'skin-rainbow', kind: 'skin', name: 'קשת בענן', icon: '🌈', price: 300 },
+  // רקעים
   { id: 'theme-space', kind: 'theme', name: 'חלל', icon: '🚀', price: 60 },
   { id: 'theme-ocean', kind: 'theme', name: 'אוקיינוס', icon: '🌊', price: 60 },
   { id: 'theme-candy', kind: 'theme', name: 'ממתקים', icon: '🍭', price: 60 },
-  { id: 'sound-8bit', kind: 'sound', name: 'צלילי 8-ביט', icon: '👾', price: 50 },
+  { id: 'theme-forest', kind: 'theme', name: 'יער', icon: '🌲', price: 60 },
+  { id: 'theme-sunset', kind: 'theme', name: 'שקיעה', icon: '🌅', price: 70 },
+  { id: 'theme-snow', kind: 'theme', name: 'שלג', icon: '❄️', price: 70 },
+  { id: 'theme-night', kind: 'theme', name: 'מצב לילה', icon: '🌙', price: 80 },
+  { id: 'theme-lava', kind: 'theme', name: 'הר געש', icon: '🌋', price: 90 },
+  // צלילים
   { id: 'sound-bells', kind: 'sound', name: 'פעמונים', icon: '🔔', price: 40 },
+  { id: 'sound-piano', kind: 'sound', name: 'פסנתר', icon: '🎹', price: 45 },
+  { id: 'sound-8bit', kind: 'sound', name: '8-ביט', icon: '👾', price: 50 },
+  { id: 'sound-arcade', kind: 'sound', name: 'מכונת משחקים', icon: '🕹️', price: 50 },
+  { id: 'sound-drums', kind: 'sound', name: 'תופים', icon: '🥁', price: 55 },
+  { id: 'sound-cartoon', kind: 'sound', name: 'סרט מצויר', icon: '🤪', price: 55 },
+  { id: 'sound-robot', kind: 'sound', name: 'רובוט', icon: '🤖', price: 55 },
+  { id: 'sound-laser', kind: 'sound', name: 'לייזר בחלל', icon: '🛸', price: 60 },
+  { id: 'sound-magic', kind: 'sound', name: 'קסם', icon: '✨', price: 65 },
+  // קונפטי
+  { id: 'confetti-stars', kind: 'confetti', name: 'גשם כוכבים', icon: '⭐', price: 40 },
+  { id: 'confetti-hearts', kind: 'confetti', name: 'לבבות', icon: '💖', price: 40 },
+  { id: 'confetti-snow', kind: 'confetti', name: 'פתיתי שלג', icon: '❄️', price: 45 },
+  { id: 'confetti-party', kind: 'confetti', name: 'מסיבה', icon: '🎉', price: 50 },
+  { id: 'confetti-dino', kind: 'confetti', name: 'דרקונים', icon: '🐉', price: 60 },
+  { id: 'confetti-gems', kind: 'confetti', name: 'יהלומים', icon: '💎', price: 80 },
 ];
+export const EQUIP_KINDS = ['hat', 'face', 'neck', 'skin', 'theme', 'sound', 'confetti'];
+// פריט שנשמר בעבר במשבצת לא נכונה (משקפיים ופפיון היו פעם "כובעים") עובר למשבצת שלו
+function normalizeEquip(equip) {
+  const out = {};
+  for (const id of Object.values(equip || {})) {
+    const item = SHOP.find((i) => i.id === id);
+    if (item) out[item.kind] = id;
+  }
+  return out;
+}
 const PET_STAGES = [
-  { at: 0, icon: '🥚', name: 'ביצה' },
-  { at: 3, icon: '🐣', name: 'אפרוח קטן' },
-  { at: 8, icon: '🦎', name: 'לטאה צעירה' },
+  { at: 0, icon: '🥚', name: 'ביצה קסומה' },
+  { at: 3, icon: '🐣', name: 'דרקון שבוקע' },
+  { at: 8, icon: '🐲', name: 'דרקון תינוק' },
   { at: 15, icon: '🐲', name: 'דרקון צעיר' },
   { at: 25, icon: '🐉', name: 'דרקון ענק' },
-];
+]
 const FEED_PRICE = 10;
 function petState(meta, days, today) {
   const pet = meta.pet || { name: 'דרקי', feeds: 0 };
@@ -393,7 +457,7 @@ export function registerGameRoutes(app, deps) {
       mission: { tasks, done: tasks.filter((t) => t.done).length, total: tasks.length, chest, chestReady: !chest && tasks.every((t) => t.done) },
       week, streak, hanukkah,
       pet: petState(meta, days, today),
-      equip: meta.equip || {},
+      equip: normalizeEquip(meta.equip),
       title: meta.title || null,
     });
   }));
@@ -486,7 +550,7 @@ export function registerGameRoutes(app, deps) {
     const child = await getChild(req.auth.child.id);
     const today = israelDay();
     const days = await playedDays(child.id, addDays(today, -3));
-    res.json({ items: SHOP, owned: child.meta.owned || [], equip: child.meta.equip || {}, stars: child.stars, pet: petState(child.meta, days, today) });
+    res.json({ items: SHOP, owned: child.meta.owned || [], equip: normalizeEquip(child.meta.equip), stars: child.stars, pet: petState(child.meta, days, today) });
   }));
 
   app.post('/api/shop/buy', requireChild, wrap(async (req, res) => {
@@ -498,7 +562,7 @@ export function registerGameRoutes(app, deps) {
     const stars = await spendStars(child.id, item.price);
     if (stars === null) return res.status(400).json({ error: `צריך ${item.price} כוכבים` });
     meta.owned = [...(meta.owned || []), item.id];
-    meta.equip = { ...(meta.equip || {}), [item.kind]: item.id };
+    meta.equip = { ...normalizeEquip(meta.equip), [item.kind]: item.id };
     await saveMeta(child.id, meta);
     res.json({ stars, owned: meta.owned, equip: meta.equip });
   }));
@@ -506,11 +570,12 @@ export function registerGameRoutes(app, deps) {
   app.post('/api/shop/equip', requireChild, wrap(async (req, res) => {
     const child = await getChild(req.auth.child.id);
     const meta = child.meta;
-    const kind = ['hat', 'theme', 'sound'].includes(req.body?.kind) ? req.body.kind : null;
+    const kind = EQUIP_KINDS.includes(req.body?.kind) ? req.body.kind : null;
     if (!kind) return res.status(400).json({ error: 'סוג לא מוכר' });
     const id = req.body?.id || null;
     if (id && !(meta.owned || []).includes(id)) return res.status(400).json({ error: 'הפריט לא שלך' });
-    meta.equip = { ...(meta.equip || {}), [kind]: id };
+    if (id && SHOP.find((i) => i.id === id)?.kind !== kind) return res.status(400).json({ error: 'הפריט לא מתאים למקום הזה' });
+    meta.equip = { ...normalizeEquip(meta.equip), [kind]: id };
     await saveMeta(child.id, meta);
     res.json({ equip: meta.equip });
   }));

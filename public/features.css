@@ -496,3 +496,84 @@ body[class*="theme-"] { background: var(--bg-gradient); background-attachment: f
     .fx-mapsheet-pic svg { width: 52px; height: 52px; }
     .fx-mapsheet-info .fx-small { font-size: 0.76rem; }
 }
+
+/* =========================================================================
+   חיית הכתיב – אנימציות (pet.js)
+   ========================================================================= */
+.pet-svg { overflow: visible; display: block; }
+.pet-svg g, .pet-svg path { transform-box: fill-box; }
+.pet-anim .pet-bob { animation: petBob 2.4s ease-in-out infinite; transform-origin: 50% 100%; }
+.pet-anim .pet-wobble { animation: petWobble 3s ease-in-out infinite; transform-origin: 50% 100%; }
+.pet-anim .pet-blink { animation: petBlink 4.2s infinite; transform-origin: center; }
+.pet-anim .pet-wing-l { animation: petWingL 1.6s ease-in-out infinite; transform-origin: 100% 80%; }
+.pet-anim .pet-wing-r { animation: petWingR 1.6s ease-in-out infinite; transform-origin: 0% 80%; }
+.pet-anim .pet-tail { animation: petTail 2s ease-in-out infinite; transform-origin: 0% 50%; }
+.pet-anim .pet-halo { animation: petHalo 2.2s ease-in-out infinite; }
+.pet-flame { opacity: 0; }
+.pet-anim .pet-flame { animation: petFlame 6s ease-in-out infinite; transform-origin: 50% 0%; }
+.pet-anim.pet-sleeping .pet-bob, .pet-anim.pet-sleeping .pet-wobble { animation: petBreath 3.6s ease-in-out infinite; }
+.pet-anim.pet-sleeping .pet-wing, .pet-anim.pet-sleeping .pet-tail, .pet-anim.pet-sleeping .pet-flame { animation: none; }
+.pet-zzz { animation: petZzz 2.6s ease-in-out infinite; }
+@keyframes petBob { 0%, 100% { transform: translateY(0) scale(1, 1); } 45% { transform: translateY(-7px) scale(0.98, 1.02); } 55% { transform: translateY(-7px) scale(0.98, 1.02); } 90% { transform: translateY(0) scale(1.03, 0.97); } }
+@keyframes petWobble { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-5deg); } 40% { transform: rotate(4deg); } 55% { transform: rotate(0); } }
+@keyframes petBlink { 0%, 90%, 100% { transform: scaleY(1); } 93% { transform: scaleY(0.08); } 96% { transform: scaleY(1); } }
+@keyframes petWingL { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-14deg); } }
+@keyframes petWingR { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(14deg); } }
+@keyframes petTail { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-10deg); } }
+@keyframes petHalo { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes petFlame { 0%, 70%, 100% { opacity: 0; transform: scale(0.3); } 76% { opacity: 1; transform: scale(1.1); } 88% { opacity: 1; transform: scale(1); } 94% { opacity: 0; transform: scale(0.6); } }
+@keyframes petBreath { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.03, 0.97); } }
+@keyframes petZzz { 0%, 100% { opacity: 0.4; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-6px); } }
+
+/* האכלה / ליטוף: קפיצה ולבבות */
+.fx-pet-stage { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.fx-pet-stage.jump .pet-svg { animation: petJump 0.6s ease-out; }
+@keyframes petJump { 0% { transform: translateY(0); } 35% { transform: translateY(-26px) scale(1.05); } 60% { transform: translateY(0) scale(1.06, 0.94); } 100% { transform: translateY(0); } }
+.fx-heart {
+    position: absolute; bottom: 55%; font-size: 1.5rem; pointer-events: none;
+    animation: heartUp 1.1s ease-out forwards;
+}
+@keyframes heartUp { 0% { opacity: 0; transform: translate(0, 0) scale(0.5); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx, 0), -70px) scale(1.2); } }
+
+/* ---- רקעים חדשים בחנות ---- */
+body.theme-forest { --bg-gradient: linear-gradient(165deg, #14532d 0%, #166534 50%, #052e16 100%); }
+body.theme-sunset { --bg-gradient: linear-gradient(170deg, #7c2d12 0%, #c2410c 40%, #db2777 75%, #4c1d95 100%); }
+body.theme-snow { --bg-gradient: linear-gradient(170deg, #0c4a6e 0%, #0369a1 45%, #38bdf8 100%); }
+body.theme-lava { --bg-gradient: radial-gradient(circle at 50% 110%, #f97316 0%, #b91c1c 35%, #450a0a 75%, #1c0505 100%); }
+
+/* ---- מסך החנות: במסך אחד, רק רשימת הפריטים נגללת בפנים ---- */
+.fx-shop-screen { height: calc(100vh - 44px); height: calc(100dvh - 44px); min-height: 520px; }
+.fx-shop-screen .fx-pet-card { flex-shrink: 0; padding: 10px 12px; }
+.fx-shop-screen .fx-tabs { flex-shrink: 0; }
+.fx-shop-scroll { flex: 1; min-height: 0; overflow-y: auto; border-radius: 18px; -webkit-overflow-scrolling: touch; }
+.fx-pet-stage { width: 132px; height: 132px; flex-shrink: 0; }
+.fx-try { background: #fef3c7; border-radius: 12px; padding: 8px 10px; font-size: 0.9rem; color: #78350f; }
+.fx-shop-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-bottom: 6px; }
+.fx-shop-grid3 .fx-item {
+    background: #fff; border: 3px solid transparent; border-radius: 16px; padding: 6px 4px 8px;
+    gap: 4px; cursor: pointer; box-shadow: 0 3px 0 rgba(15, 23, 42, 0.18);
+}
+.fx-shop-grid3 .fx-item.on { border-color: #10b981; background: #f0fdf4; }
+.fx-shop-grid3 .fx-item.trying { border-color: #f59e0b; background: #fffbeb; }
+.fx-item-pic { height: 78px; display: flex; align-items: center; justify-content: center; position: relative; }
+.fx-item-pic .fx-item-icon { font-size: 2.4rem; }
+.fx-play-mini {
+    position: absolute; bottom: 4px; left: 6px; width: 24px; height: 24px; border-radius: 50%;
+    background: #4f46e5; color: #fff; font-size: 0.7rem; display: flex; align-items: center; justify-content: center;
+}
+.fx-shop-grid3 .fx-item-name { font-size: 0.8rem; line-height: 1.15; min-height: 2.3em; display: flex; align-items: center; }
+.fx-btn-sm { min-height: 36px; padding: 6px 8px; font-size: 0.82rem; width: 100%; }
+.fx-swatch { width: 64px; height: 64px; border-radius: 16px; display: block; box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.5); }
+.fx-swatch.theme-night { background: linear-gradient(160deg, #020617, #0f172a); }
+.fx-swatch.theme-space { background: radial-gradient(circle at 20% 15%, #4c1d95, #1e1b4b 45%, #0b0820); }
+.fx-swatch.theme-ocean { background: linear-gradient(165deg, #075985, #0e7490, #164e63); }
+.fx-swatch.theme-candy { background: linear-gradient(160deg, #db2777, #9333ea, #6d28d9); }
+.fx-swatch.theme-forest { background: linear-gradient(165deg, #14532d, #166534, #052e16); }
+.fx-swatch.theme-sunset { background: linear-gradient(170deg, #7c2d12, #c2410c, #db2777, #4c1d95); }
+.fx-swatch.theme-snow { background: linear-gradient(170deg, #0c4a6e, #0369a1, #38bdf8); }
+.fx-swatch.theme-lava { background: radial-gradient(circle at 50% 110%, #f97316, #b91c1c 40%, #450a0a); }
+.hub-pet { position: absolute; top: 2px; left: 2px; line-height: 0; }
+@media (max-height: 700px) {
+    .fx-pet-stage { width: 104px; height: 104px; }
+    .fx-pet-stage .pet-svg { width: 104px; height: 104px; }
+}

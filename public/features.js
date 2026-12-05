@@ -98,28 +98,11 @@ function applyEquip(equip) {
 
 const _fxOrigPlaySound = playSound;
 playSound = function (type, level = 0) {
-    const pack = EQUIP.sound;
+    const pack = SOUND_PACKS[EQUIP.sound];
     if (!pack || !soundEnabled) return _fxOrigPlaySound(type, level);
     initAudio();
-    if (!audioCtx) return;
-    const seq = { correct: [523, 659, 784], wrong: [330, 247], victory: [523, 659, 784, 1047], soft: [440] }[type];
-    if (!seq) return _fxOrigPlaySound(type, level);
-    const bit = pack === 'sound-8bit';
-    const mul = (pack === 'sound-bells' ? 2 : 1) * (type === 'correct' ? 1 + Math.min(level, 10) * 0.05 : 1);
-    const step = bit ? 0.07 : 0.12;
-    seq.forEach((f, i) => {
-        const o = audioCtx.createOscillator();
-        const gn = audioCtx.createGain();
-        o.type = bit ? 'square' : 'sine';
-        o.connect(gn);
-        gn.connect(audioCtx.destination);
-        const t = audioCtx.currentTime + i * step;
-        o.frequency.setValueAtTime(f * mul, t);
-        gn.gain.setValueAtTime(bit ? 0.05 : 0.12, t);
-        gn.gain.exponentialRampToValueAtTime(0.001, t + (bit ? 0.12 : 0.5));
-        o.start(t);
-        o.stop(t + 0.55);
-    });
+    if (!audioCtx || !pack[type]) return _fxOrigPlaySound(type, level);
+    pack[type](1 + Math.min(level, 10) * 0.05);
 };
 
 // ---------------------------------------------------------------------------
@@ -191,7 +174,7 @@ function homeHtml(h) {
         ['⚡', 'סבב בזק', 'startSpeed()'],
         ['🌳', 'שורשים', 'startRoots()'],
         ['🤝', 'אתגר חבר', 'openChallenges()'],
-        ['🛍️', 'החנות', 'openShop()', 'pet', h.pet ? h.pet.icon : ''],
+        ['🛍️', 'החנות', 'openShop()', 'pet', h.pet ? petSvg({ stage: h.pet.stage, skin: h.equip.skin, equip: h.equip, size: 42, animate: false, sleeping: h.pet.sleeping }) : ''],
         ['🃏', 'האלבום', 'openAlbum()'],
         ['📓', 'מהמחברת', 'openNotebookModal()']
     ].map(([icon, label, fn, kind, extra]) => `<button class="hub-tile ${kind === 'main' ? 'main' : ''}" onclick="${fn}">
@@ -501,10 +484,19 @@ async function openHanukkah() {
 // ---------------------------------------------------------------------------
 let SHOPDATA = null;
 let shopTab = 'hat';
+let shopTry = null; // פריט שמודדים לפני קנייה: { kind, id }
+
+const SHOP_TABS = [
+    ['hat', '🎩 כובעים'], ['face', '👓 פנים'], ['neck', '🎀 צוואר'], ['skin', '🎨 צבע'],
+    ['theme', '🌄 רקע'], ['sound', '🔊 צלילים'], ['confetti', '🎉 קונפטי'], ['parents', '🎁 מההורים']
+];
+const WEARABLE = ['hat', 'face', 'neck', 'skin'];
 
 async function openShop(tab) {
     if (tab) shopTab = tab;
+    shopTry = null;
     const el = showFxScreen('shop-screen', fxHeader('🛍️ החנות') + fxLoading());
+    el.classList.add('fx-shop-screen');
     await syncStars();
     try {
         const [shop, rewards] = await Promise.all([api('/api/shop'), api('/api/rewards')]);
@@ -517,22 +509,24 @@ async function openShop(tab) {
     renderShop();
 }
 
-function petHtml(pet, big = true) {
-    const hat = SHOPDATA && SHOPDATA.equip.hat ? (SHOPDATA.items.find(i => i.id === SHOPDATA.equip.hat) || {}).icon : '';
-    const isGlasses = SHOPDATA && SHOPDATA.equip.hat === 'hat-glasses';
-    return `<div class="fx-pet ${big ? 'big' : ''} ${pet.sleeping ? 'sleeping' : ''}">
-        <span class="fx-pet-body">${pet.icon}</span>
-        ${hat ? `<span class="fx-pet-hat ${isGlasses ? 'glasses' : ''}">${hat}</span>` : ''}
-        ${pet.sleeping ? '<span class="fx-pet-zzz">💤</span>' : ''}
-    </div>`;
+// הדרקון עם מה שלובשים עכשיו (+ פריט שמודדים)
+function shopLook() {
+    const eq = { ...SHOPDATA.equip };
+    if (shopTry && WEARABLE.includes(shopTry.kind)) eq[shopTry.kind] = shopTry.id;
+    return eq;
+}
+
+function petProgress(pet) {
+    return pet.nextAt ? (pet.feeds - pet.prevAt) / (pet.nextAt - pet.prevAt) : 1;
 }
 
 function renderShop() {
     const d = SHOPDATA;
     const pet = d.pet;
-    const range = pet.nextAt ? Math.round((100 * (pet.feeds - pet.prevAt)) / (pet.nextAt - pet.prevAt)) : 100;
-    const tabs = [['hat', '🎩 כובעים'], ['theme', '🎨 רקעים'], ['sound', '🔊 צלילים'], ['parents', '🎁 מההורים']]
-        .map(([k, label]) => `<button class="fx-tab ${shopTab === k ? 'active' : ''}" onclick="shopTab='${k}'; renderShop()">${label}</button>`).join('');
+    const look = shopLook();
+    const range = Math.round(100 * petProgress(pet));
+    const tabs = SHOP_TABS.map(([k, label]) => `<button class="fx-tab ${shopTab === k ? 'active' : ''}" onclick="shopTab='${k}'; renderShop()">${label}</button>`).join('');
+    const tryItem = shopTry && d.items.find(i => i.id === shopTry.id);
 
     let body;
     if (shopTab === 'parents') {
@@ -548,31 +542,107 @@ function renderShop() {
             const st = { pending: '⏳ מחכה לאישור', approved: '✅ אושר!', declined: '↩️ לא אושר (הכוכבים חזרו)' };
             body += `<div class="fx-sub-title">הבקשות שלי</div>` + r.requests.map(q => `<div class="fx-reward small"><span>${escapeHtml(q.title)}</span><span class="fx-muted">${st[q.status] || q.status}</span></div>`).join('');
         }
+        body = `<div class="fx-card">${body}</div>`;
     } else {
-        body = `<div class="fx-shop-grid">${d.items.filter(i => i.kind === shopTab).map(it => {
-            const owned = d.owned.includes(it.id);
-            const on = d.equip[it.kind] === it.id;
-            let action;
-            if (on) action = `<button class="fx-btn fx-btn-light" onclick="equipItem('${it.kind}', null)">${it.kind === 'hat' ? 'להוריד' : 'לכבות'}</button>`;
-            else if (owned) action = `<button class="fx-btn" onclick="equipItem('${it.kind}', '${it.id}')">${it.kind === 'hat' ? 'ללבוש' : 'להפעיל'}</button>`;
-            else action = `<button class="fx-btn ${totalStars < it.price ? 'fx-btn-light' : 'fx-btn-gold'}" ${totalStars < it.price ? 'disabled' : ''} onclick="buyItem('${it.id}', this)">${it.price} ⭐</button>`;
-            return `<div class="fx-item ${on ? 'on' : ''}"><span class="fx-item-icon">${it.icon}</span><span class="fx-item-name">${escapeHtml(it.name)}</span>${action}</div>`;
-        }).join('')}</div>`;
+        const items = d.items.filter(i => i.kind === shopTab);
+        // צבע ברירת המחדל (ירוק) תמיד שלך
+        if (shopTab === 'skin') items.unshift({ id: 'skin-green', kind: 'skin', name: 'ירוק', price: 0, free: true });
+        body = `<div class="fx-shop-grid3">${items.map(it => shopCard(it, pet)).join('')}</div>`;
     }
 
     showFxScreen('shop-screen', fxHeader('🛍️ החנות') + `
         <div class="fx-card fx-pet-card">
-            ${petHtml(pet)}
+            <div class="fx-pet-stage" id="pet-stage" onclick="petPoke()">${petSvg({ stage: pet.stage, skin: look.skin, equip: look, sleeping: pet.sleeping, size: 132, progress: petProgress(pet) })}</div>
             <div class="fx-pet-info">
                 <div class="fx-row"><strong>${escapeHtml(pet.name)}</strong><button class="fx-link" onclick="renamePet()">✏️ שם</button></div>
-                <div class="fx-muted fx-small">שלב ${pet.stage} מתוך ${pet.stages} · ${escapeHtml(pet.stageName)}</div>
+                ${tryItem ? `<div class="fx-try">👀 מודד: <strong>${escapeHtml(tryItem.name)}</strong>
+                        <div class="fx-btn-row" style="justify-content:flex-start; margin-top:6px;">
+                            <button class="fx-btn fx-btn-gold" ${totalStars < tryItem.price ? 'disabled' : ''} onclick="buyItem('${tryItem.id}', this)">לקנות · ${tryItem.price} ⭐</button>
+                            <button class="fx-btn fx-btn-light" onclick="shopTry=null; renderShop(); applyEquip(SHOPDATA.equip)">ביטול</button>
+                        </div></div>`
+                    : `<div class="fx-muted fx-small">שלב ${pet.stage} מתוך ${pet.stages} · ${escapeHtml(pet.stageName)}</div>
                 <div class="fx-bar"><div style="width:${range}%"></div></div>
                 <div class="fx-small fx-muted">${pet.sleeping ? `💤 ${escapeHtml(pet.name)} ישן... משחק היום יעיר אותו` : pet.nextAt ? `עוד ${pet.nextAt - pet.feeds} ארוחות לשלב הבא` : 'הגיע לשלב הכי גבוה! 🏆'}</div>
-                <button class="fx-btn fx-btn-gold" ${totalStars < pet.feedPrice ? 'disabled' : ''} onclick="feedPet(this)">🍖 להאכיל · ${pet.feedPrice} ⭐</button>
+                <button class="fx-btn fx-btn-gold" ${totalStars < pet.feedPrice ? 'disabled' : ''} onclick="feedPet(this)">🍖 להאכיל · ${pet.feedPrice} ⭐</button>`}
             </div>
         </div>
-        <div class="fx-tabs">${tabs}</div>
-        <div class="fx-card">${body}</div>`);
+        <div class="fx-tabs fx-tabs-scroll">${tabs}</div>
+        <div class="fx-shop-scroll">${body}</div>`).classList.add('fx-shop-screen');
+}
+
+function shopCard(it, pet) {
+    const d = SHOPDATA;
+    const owned = it.free || d.owned.includes(it.id);
+    const on = it.free ? !d.equip.skin : d.equip[it.kind] === it.id;
+    const trying = shopTry && shopTry.id === it.id;
+    let pic;
+    if (WEARABLE.includes(it.kind)) {
+        const eq = { skin: it.kind === 'skin' ? it.id : d.equip.skin };
+        if (it.kind !== 'skin') eq[it.kind] = it.id;
+        pic = petSvg({ stage: Math.max(pet.stage, 3), skin: eq.skin, equip: eq, size: 74, animate: false });
+    } else if (it.kind === 'theme') {
+        pic = `<span class="fx-swatch ${it.id}"></span>`;
+    } else {
+        pic = `<span class="fx-item-icon">${it.icon}</span><span class="fx-play-mini">▶</span>`;
+    }
+    let action;
+    if (on) action = `<button class="fx-btn fx-btn-light fx-btn-sm" onclick="event.stopPropagation(); equipItem('${it.kind}', null)">${it.free ? '✓ פעיל' : WEARABLE.includes(it.kind) ? 'להוריד' : 'לכבות'}</button>`;
+    else if (owned) action = `<button class="fx-btn fx-btn-sm" onclick="event.stopPropagation(); equipItem('${it.kind}', ${it.free ? 'null' : `'${it.id}'`})">${WEARABLE.includes(it.kind) ? 'ללבוש' : 'להפעיל'}</button>`;
+    else action = `<button class="fx-btn fx-btn-sm ${totalStars < it.price ? 'fx-btn-light' : 'fx-btn-gold'}" ${totalStars < it.price ? 'disabled' : ''} onclick="event.stopPropagation(); buyItem('${it.id}', this)">${it.price} ⭐</button>`;
+    return `<div class="fx-item ${on ? 'on' : ''} ${trying ? 'trying' : ''}" onclick="previewItem('${it.kind}', '${it.id}')">
+        <div class="fx-item-pic">${pic}</div>
+        <span class="fx-item-name">${escapeHtml(it.name)}</span>
+        ${action}
+    </div>`;
+}
+
+// לחיצה על פריט: מודדים על הדרקון / משמיעים / מראים קונפטי / מחליפים רקע לרגע
+function previewItem(kind, id) {
+    if (kind === 'sound') {
+        const prev = EQUIP.sound;
+        EQUIP.sound = id;
+        playSound('correct', 2);
+        setTimeout(() => playSound('victory'), 450);
+        setTimeout(() => { EQUIP.sound = prev; }, 1400);
+        return;
+    }
+    if (kind === 'confetti') {
+        const prev = EQUIP.confetti;
+        EQUIP.confetti = id;
+        launchConfetti();
+        EQUIP.confetti = prev;
+        return;
+    }
+    const owned = id === 'skin-green' || SHOPDATA.owned.includes(id);
+    if (owned && SHOPDATA.equip[kind] !== id) return equipItem(kind, id === 'skin-green' ? null : id);
+    if (owned) return;
+    shopTry = { kind, id };
+    if (kind === 'theme') applyEquip({ ...SHOPDATA.equip, theme: id });
+    renderShop();
+    if (WEARABLE.includes(kind)) petPoke(true);
+}
+
+// ליטוף: הדרקון קופץ ולבבות עולים
+function petPoke(quiet) {
+    const stage = document.getElementById('pet-stage');
+    if (!stage) return;
+    stage.classList.remove('jump');
+    void stage.offsetWidth;
+    stage.classList.add('jump');
+    if (!quiet) playSound('soft');
+    floatHearts(stage, quiet ? ['✨'] : ['💖', '💛', '💜']);
+}
+
+function floatHearts(el, icons) {
+    icons.forEach((ic, i) => {
+        const h = document.createElement('span');
+        h.className = 'fx-heart';
+        h.textContent = ic;
+        h.style.setProperty('--dx', `${(i - (icons.length - 1) / 2) * 34}px`);
+        h.style.animationDelay = `${i * 0.12}s`;
+        el.appendChild(h);
+        setTimeout(() => h.remove(), 1500);
+    });
 }
 
 async function buyItem(id, btn) {
@@ -582,11 +652,13 @@ async function buyItem(id, btn) {
         const res = await api('/api/shop/buy', { body: { id } });
         SHOPDATA.owned = res.owned;
         SHOPDATA.equip = res.equip;
+        shopTry = null;
         setServerStars(res.stars);
         applyEquip(res.equip);
         playSound('victory');
         launchConfetti();
         renderShop();
+        petPoke(true);
     } catch (err) {
         showToast('⚠️ ' + err.message);
         setBusy(btn, false);
@@ -597,9 +669,12 @@ async function equipItem(kind, id) {
     try {
         const res = await api('/api/shop/equip', { body: { kind, id } });
         SHOPDATA.equip = res.equip;
+        shopTry = null;
         applyEquip(res.equip);
-        if (kind === 'sound' && id) playSound('correct');
+        if (kind === 'sound' && id) playSound('correct', 2);
+        if (kind === 'confetti' && id) launchConfetti();
         renderShop();
+        if (WEARABLE.includes(kind)) petPoke(true);
     } catch (err) {
         showToast('⚠️ ' + err.message);
     }
@@ -612,15 +687,19 @@ async function feedPet(btn) {
         const res = await api('/api/pet/feed', { body: {} });
         SHOPDATA.pet = { ...res.pet, sleeping: false };
         setServerStars(res.stars);
+        renderShop();
+        const stage = document.getElementById('pet-stage');
         if (res.grew) {
             playSound('victory');
             launchConfetti();
-            showToast(`🎉 ${res.pet.name} גדל! עכשיו הוא ${res.pet.stageName} ${res.pet.icon}`);
+            showToast(`🎉 ${res.pet.name} גדל! עכשיו הוא ${res.pet.stageName}`);
         } else {
-            playSound('correct');
-            showToast(`😋 ${res.pet.name} אכל בתיאבון!`);
+            playSound('correct', 3);
         }
-        renderShop();
+        if (stage) {
+            stage.classList.add('jump');
+            floatHearts(stage, ['🍖', '😋', '💖']);
+        }
     } catch (err) {
         showToast('⚠️ ' + err.message);
         setBusy(btn, false);
@@ -628,7 +707,7 @@ async function feedPet(btn) {
 }
 
 async function renamePet() {
-    const name = prompt('איך קוראים לחיה שלך?', SHOPDATA.pet.name);
+    const name = prompt('איך קוראים לדרקון שלך?', SHOPDATA.pet.name);
     if (!name || !name.trim()) return;
     try {
         const res = await api('/api/pet/name', { body: { name } });
@@ -656,6 +735,152 @@ async function requestReward(id, btn) {
         setBusy(btn, false);
     }
 }
+
+// ---------------------------------------------------------------------------
+// חבילות צלילים מהחנות (מנגנון צלילים קטן ב-WebAudio)
+// ---------------------------------------------------------------------------
+function sfxTone(freq, at, dur, { type = 'sine', vol = 0.12, slide = null, vibrato = 0 } = {}) {
+    const t = audioCtx.currentTime + at;
+    const o = audioCtx.createOscillator();
+    const gn = audioCtx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+    if (vibrato) {
+        const lfo = audioCtx.createOscillator();
+        const lg = audioCtx.createGain();
+        lfo.frequency.value = 18;
+        lg.gain.value = vibrato;
+        lfo.connect(lg);
+        lg.connect(o.frequency);
+        lfo.start(t);
+        lfo.stop(t + dur);
+    }
+    gn.gain.setValueAtTime(0.0001, t);
+    gn.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(gn);
+    gn.connect(audioCtx.destination);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+}
+
+function sfxNoise(at, dur, { vol = 0.15, freq = 1800 } = {}) {
+    const t = audioCtx.currentTime + at;
+    const len = Math.floor(audioCtx.sampleRate * dur);
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = freq;
+    const gn = audioCtx.createGain();
+    gn.gain.value = vol;
+    src.connect(filter);
+    filter.connect(gn);
+    gn.connect(audioCtx.destination);
+    src.start(t);
+}
+
+const SOUND_PACKS = {
+    'sound-8bit': {
+        correct: (u) => [523, 659, 784].forEach((f, i) => sfxTone(f * u, i * 0.07, 0.12, { type: 'square', vol: 0.05 })),
+        wrong: () => [330, 247].forEach((f, i) => sfxTone(f, i * 0.1, 0.16, { type: 'square', vol: 0.05 })),
+        victory: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => sfxTone(f, i * 0.08, 0.14, { type: 'square', vol: 0.05 })),
+        soft: () => sfxTone(660, 0, 0.06, { type: 'square', vol: 0.04 })
+    },
+    'sound-bells': {
+        correct: (u) => [1047, 1319, 1568].forEach((f, i) => sfxTone(f * u, i * 0.1, 0.7, { vol: 0.1 })),
+        wrong: () => sfxTone(660, 0, 0.6, { vol: 0.08, slide: 520 }),
+        victory: () => [1047, 1319, 1568, 2093].forEach((f, i) => sfxTone(f, i * 0.12, 0.9, { vol: 0.1 })),
+        soft: () => sfxTone(1568, 0, 0.3, { vol: 0.06 })
+    },
+    'sound-piano': {
+        correct: (u) => [523, 659, 784].forEach((f, i) => sfxTone(f * u, i * 0.09, 0.5, { type: 'triangle', vol: 0.16 })),
+        wrong: () => [392, 370].forEach((f, i) => sfxTone(f, i * 0.16, 0.45, { type: 'triangle', vol: 0.14 })),
+        victory: () => [523, 659, 784, 1047].forEach((f, i) => { sfxTone(f, i * 0.12, 0.6, { type: 'triangle', vol: 0.15 }); sfxTone(f / 2, i * 0.12, 0.6, { type: 'triangle', vol: 0.08 }); }),
+        soft: () => sfxTone(784, 0, 0.25, { type: 'triangle', vol: 0.1 })
+    },
+    'sound-arcade': {
+        correct: (u) => { sfxTone(988 * u, 0, 0.08, { type: 'square', vol: 0.06 }); sfxTone(1319 * u, 0.08, 0.25, { type: 'square', vol: 0.06 }); },
+        wrong: () => sfxTone(220, 0, 0.35, { type: 'sawtooth', vol: 0.06, slide: 90 }),
+        victory: () => [784, 988, 1175, 1568, 1175, 1568].forEach((f, i) => sfxTone(f, i * 0.09, 0.12, { type: 'square', vol: 0.055 })),
+        soft: () => sfxTone(1319, 0, 0.06, { type: 'square', vol: 0.04 })
+    },
+    'sound-drums': {
+        correct: () => { sfxTone(160, 0, 0.18, { vol: 0.35, slide: 50 }); sfxNoise(0.12, 0.12, { vol: 0.18 }); },
+        wrong: () => { sfxTone(120, 0, 0.3, { vol: 0.3, slide: 60 }); sfxTone(90, 0.18, 0.35, { vol: 0.3, slide: 45 }); },
+        victory: () => { sfxTone(160, 0, 0.18, { vol: 0.35, slide: 50 }); sfxNoise(0.15, 0.1, { vol: 0.18 }); sfxTone(160, 0.3, 0.18, { vol: 0.35, slide: 50 }); sfxNoise(0.45, 0.5, { vol: 0.16, freq: 5000 }); },
+        soft: () => sfxNoise(0, 0.05, { vol: 0.12, freq: 6000 })
+    },
+    'sound-cartoon': {
+        correct: (u) => sfxTone(300 * u, 0, 0.35, { vol: 0.14, slide: 900 * u, vibrato: 30 }),
+        wrong: () => sfxTone(700, 0, 0.6, { vol: 0.12, slide: 150 }),
+        victory: () => { sfxTone(300, 0, 0.5, { vol: 0.13, slide: 1200 }); sfxTone(1200, 0.5, 0.08, { type: 'square', vol: 0.08 }); sfxTone(1500, 0.6, 0.08, { type: 'square', vol: 0.08 }); },
+        soft: () => sfxTone(500, 0, 0.12, { vol: 0.1, slide: 800 })
+    },
+    'sound-robot': {
+        correct: (u) => [880, 660, 1100].forEach((f, i) => sfxTone(f * u, i * 0.08, 0.07, { type: 'square', vol: 0.05 })),
+        wrong: () => [200, 200].forEach((f, i) => sfxTone(f, i * 0.15, 0.1, { type: 'sawtooth', vol: 0.06 })),
+        victory: () => [440, 880, 660, 1320, 990, 1760].forEach((f, i) => sfxTone(f, i * 0.07, 0.06, { type: 'square', vol: 0.05 })),
+        soft: () => sfxTone(1200, 0, 0.04, { type: 'square', vol: 0.04 })
+    },
+    'sound-laser': {
+        correct: (u) => sfxTone(400 * u, 0, 0.22, { type: 'sawtooth', vol: 0.06, slide: 1800 * u }),
+        wrong: () => sfxTone(1200, 0, 0.35, { type: 'sawtooth', vol: 0.06, slide: 120 }),
+        victory: () => [0, 0.12, 0.24].forEach((t) => sfxTone(500, t, 0.18, { type: 'sawtooth', vol: 0.05, slide: 2200 })),
+        soft: () => sfxTone(1500, 0, 0.08, { type: 'sine', vol: 0.06, slide: 600 })
+    },
+    'sound-magic': {
+        correct: (u) => [1319, 1568, 2093, 2637].forEach((f, i) => sfxTone(f * u, i * 0.05, 0.4, { vol: 0.06 })),
+        wrong: () => [880, 740, 622].forEach((f, i) => sfxTone(f, i * 0.08, 0.35, { vol: 0.06 })),
+        victory: () => [1047, 1319, 1568, 2093, 2637, 3136, 2637, 3136].forEach((f, i) => sfxTone(f, i * 0.06, 0.5, { vol: 0.05 })),
+        soft: () => sfxTone(2093, 0, 0.3, { vol: 0.05 })
+    }
+};
+
+// ---------------------------------------------------------------------------
+// קונפטי מהחנות: כוכבים, לבבות, שלג...
+// ---------------------------------------------------------------------------
+const CONFETTI_GLYPHS = {
+    'confetti-stars': ['⭐', '🌟', '✨'], 'confetti-hearts': ['💖', '💜', '💛', '💙'], 'confetti-snow': ['❄️', '❅', '❆'],
+    'confetti-party': ['🎉', '🎊', '🥳', '🎈'], 'confetti-dino': ['🐉', '🐲', '🦖', '🔥'], 'confetti-gems': ['💎', '💠', '✨']
+};
+const _fxOrigConfetti = launchConfetti;
+launchConfetti = function () {
+    const glyphs = CONFETTI_GLYPHS[EQUIP.confetti];
+    if (!glyphs) return _fxOrigConfetti();
+    const canvas = document.getElementById('confetti-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const pieces = Array.from({ length: 46 }, () => ({
+        x: Math.random() * canvas.width, y: -30 - Math.random() * 260,
+        size: 18 + Math.random() * 16, g: glyphs[Math.floor(Math.random() * glyphs.length)],
+        vx: (Math.random() - 0.5) * 2.4, vy: 2.6 + Math.random() * 3.4,
+        rot: Math.random() * Math.PI * 2, vRot: (Math.random() - 0.5) * 0.08
+    }));
+    let frames = 0;
+    (function frame() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+            p.x += p.vx; p.y += p.vy; p.rot += p.vRot;
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot);
+            ctx.font = `${p.size}px serif`;
+            ctx.textAlign = 'center';
+            ctx.fillText(p.g, 0, 0);
+            ctx.restore();
+        });
+        frames++;
+        if (frames < 150) requestAnimationFrame(frame);
+        else ctx.clearRect(0, 0, canvas.width, canvas.height);
+    })();
+};
 
 // ---------------------------------------------------------------------------
 // 5. אלבום הקלפים
