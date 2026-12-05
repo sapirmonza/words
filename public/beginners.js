@@ -40,6 +40,7 @@ async function bLoad(force) {
     B.content = content;
     B.clips = new Set(cfg.clips);
     bPrefetchVoices();
+    bPreload([...B_PROMPTS]);
 }
 
 // קול AI (אם יש): השרת מייצר ברקע פעם אחת לכל טקסט, ומאז כולם שומעים אותו
@@ -104,8 +105,19 @@ const B_VOWEL_MARK = { 'ָ': 'kamatz', 'ַ': 'patach', 'ִ': 'hiriq', 'ֻ': 'kub
 // קול: הקלטות של ההורה, או הקראה של הטלפון
 // ---------------------------------------------------------------------------
 let bAudio = null;
+// כל יציאה מהמשחק (או משפט חדש) מעלה את "הדור" – קול ישן שעוד בדרך לא יתחיל לדבר אחר כך
+let bGen = 0;
+const bLive = new Set();
+const bFins = new Set(); // מי שמחכה שהקול ייגמר – משתחרר גם כשעוצרים באמצע
 function bStop() {
+    bGen++;
+    B.sayToken = (B.sayToken || 0) + 1;
     try { window.speechSynthesis.cancel(); } catch (e) {}
+    for (const a of bLive) { try { a.pause(); a.removeAttribute('src'); } catch (e) {} }
+    bLive.clear();
+    const fins = [...bFins];
+    bFins.clear();
+    fins.forEach(f => f());
     if (bAudio) { try { bAudio.pause(); } catch (e) {} bAudio = null; }
 }
 // קול של הטלפון: מעדיפים קול אישה בעברית (Hila / Carmit / Google), גובה קצת רך יותר
@@ -114,28 +126,83 @@ function bVoice() {
     return vs.find(v => /hila|carmit|female|woman|google/i.test(v.name)) || vs.find(v => !/asaf|male|man\b/i.test(v.name)) || vs[0];
 }
 const bNoTts = new Map(); // טקסטים שעוד אין להם קול של הילה (בודקים שוב אחרי 2 דקות)
+
+// הקול של הילה נטען מראש לזיכרון – כשצריך אותו הוא מתנגן מיד
+const bVoiceCache = new Map(); // טקסט → Promise של כתובת קובץ (או null)
+function bFetchVoice(text) {
+    if (bVoiceCache.has(text)) return bVoiceCache.get(text);
+    const p = fetch('/api/b/tts?t=' + encodeURIComponent(text))
+        .then(r => (r.ok ? r.blob() : null))
+        .then(b => (b ? URL.createObjectURL(b) : null))
+        .catch(() => null)
+        .then(url => {
+            if (!url) { bVoiceCache.delete(text); bNoTts.set(text, Date.now()); }
+            return url;
+        });
+    bVoiceCache.set(text, p);
+    if (bVoiceCache.size > 400) {
+        const [k, old] = bVoiceCache.entries().next().value;
+        bVoiceCache.delete(k);
+        old.then(u => u && URL.revokeObjectURL(u));
+    }
+    return p;
+}
+// טוען מראש רשימת טקסטים, שניים בכל פעם (לפי הסדר – הקרוב ביותר קודם)
+function bPreload(texts) {
+    const list = [...new Set(texts.filter(t => t && !bVoiceCache.has(t)))];
+    const next = () => { const t = list.shift(); if (t) bFetchVoice(t).then(next); };
+    next(); next();
+}
+// אילו טקסטים ההוראה של שלב מסוים תגיד – בלי להשמיע (בשביל טעינה מראש)
+function bTextsOf(fn) {
+    B.collect = [];
+    try { fn(); } catch (e) {}
+    const out = B.collect;
+    B.collect = null;
+    return out;
+}
+
 // force: הקראה שהילד ביקש (🔊 / הכתבה) – גם כשצלילי המשחק מושתקים
 function bSay(text, rate = 0.85, force = false) {
+    if (B.collect) { if (text) B.collect.push(text); return Promise.resolve(); }
     if ((!soundEnabled && !force) || !text) return Promise.resolve();
+    const gen = bGen;
     const miss = bNoTts.get(text);
     if (miss && Date.now() - miss < 120000) return bSayPhone(text, rate, force);
     return new Promise(resolve => {
-        const a = new Audio('/api/b/tts?t=' + encodeURIComponent(text));
-        // "לאט יותר": אותה הקלטה, מושמעת לאט (בלי לשנות את גובה הקול)
-        if (rate < 0.7) {
-            a.playbackRate = 0.75;
-            a.preservesPitch = true;
-        }
-        bAudio = a;
         let done = false;
-        const fin = () => { if (!done) { done = true; resolve(); } };
+        const fin = () => { if (!done) { done = true; bFins.delete(fin); resolve(); } };
+        bFins.add(fin);
+        let a = null;
         // הדפדפן מדווח על קובץ חסר פעמיים (onerror וגם play נכשל) – עוברים לקול הטלפון רק פעם אחת
         let fell = false;
-        const phone = () => { if (done || fell) return; fell = true; bNoTts.set(text, Date.now()); bSayPhone(text, rate, force).then(fin); };
-        a.onended = fin;
-        a.onerror = phone;
-        setTimeout(fin, 9000);
-        a.play().catch(phone);
+        const phone = () => {
+            if (done || fell) return;
+            fell = true;
+            if (a) { try { a.pause(); } catch (e) {} bLive.delete(a); }
+            if (gen !== bGen) return fin(); // כבר יצאנו מהמשחק – שקט
+            bNoTts.set(text, Date.now());
+            bSayPhone(text, rate, force).then(fin);
+        };
+        // אם הקול לא התחיל תוך 6 שניות – הטלפון מקריא, והקול המאוחר לא יתנגן אחר כך
+        const slow = setTimeout(phone, 6000);
+        bFetchVoice(text).then(url => {
+            if (done || fell) return;
+            if (gen !== bGen) { clearTimeout(slow); return fin(); }
+            if (!url) { clearTimeout(slow); return phone(); }
+            a = new Audio(url);
+            // "לאט יותר": אותה הקלטה, מושמעת לאט (בלי לשנות את גובה הקול)
+            if (rate < 0.7) {
+                a.playbackRate = 0.75;
+                a.preservesPitch = true;
+            }
+            bAudio = a;
+            bLive.add(a);
+            a.onplaying = () => { clearTimeout(slow); setTimeout(fin, 20000); };
+            a.onended = () => { bLive.delete(a); fin(); };
+            a.onerror = () => { clearTimeout(slow); phone(); };
+            a.play().catch(() => { clearTimeout(slow); phone(); });
+        });
     });
 }
 function bSayPhone(text, rate = 0.85, force = false) {
@@ -156,26 +223,36 @@ function bSayPhone(text, rate = 0.85, force = false) {
     });
 }
 function bClip(key, fallback, speak) {
+    if (B.collect) { if (!bMyClip(key)) B.collect.push(speak || fallback); return Promise.resolve(); }
     if (!soundEnabled) return Promise.resolve();
-    if (!(B.cfg && B.cfg.useMyVoice && B.clips.has(key))) return bSay(speak || fallback);
+    if (!bMyClip(key)) return bSay(speak || fallback);
+    const gen = bGen;
     return new Promise(resolve => {
         const a = new Audio('/api/b/clip/' + encodeURIComponent(key));
         bAudio = a;
+        bLive.add(a);
         let done = false;
-        const fin = () => { if (!done) { done = true; resolve(); } };
+        const fin = () => { if (!done) { done = true; bLive.delete(a); bFins.delete(fin); resolve(); } };
+        bFins.add(fin);
         let fell = false;
-        const back = () => { if (done || fell) return; fell = true; bSay(fallback).then(fin); };
+        const back = () => { if (done || fell) return; fell = true; if (gen !== bGen) return fin(); bSay(speak || fallback).then(fin); };
         a.onended = fin;
         a.onerror = back;
-        setTimeout(fin, 4000);
+        setTimeout(fin, 6000);
         a.play().catch(back);
     });
 }
 async function bSeq(parts) {
+    if (B.collect) {
+        parts.forEach(p => { if (typeof p === 'string') bSay(p); else if (p && p.clip) bClip(p.clip, p.fb, p.speak); });
+        return;
+    }
     bStop();
-    const token = (B.sayToken = (B.sayToken || 0) + 1);
+    const token = B.sayToken;
+    // כל חלקי המשפט נטענים יחד, ולא אחד אחרי השני
+    bPreload(bTextsOf(() => bSeq(parts)));
     for (const p of parts) {
-        if (B.sayToken !== token) return; // התחיל משפט חדש – מפסיקים את הישן
+        if (B.sayToken !== token) return; // התחיל משפט חדש / יצאנו – מפסיקים את הישן
         if (typeof p === 'string') await bSay(p);
         else if (p && p.clip) await bClip(p.clip, p.fb, p.speak);
         else if (p && p.pause) await new Promise(r => setTimeout(r, p.pause));
@@ -184,7 +261,7 @@ async function bSeq(parts) {
 // שם האות כפי שהילה אומרת אותו ("שִׁן" ולא "שִׁין" – אחרת זה נשמע "שִׁיַן"), או ההגייה שההורה בחר
 function bNameSpeech(l) {
     const fix = B.cfg && B.cfg.voiceFix && B.cfg.voiceFix[l.id];
-    return fix || l.name.replace(/([\u05B4\u05B5][\u05BC\u05C1\u05C2]*)י(?=[\u05D0-\u05EA])/g, '$1');
+    return fix || l.name.replace(/^\S+/, w => w.replace(/([\u05B4\u05B5][\u05BC\u05C1\u05C2]*)י(?=[\u05D0-\u05EA])/g, '$1'));
 }
 const bLetterSound = (l) => ({ clip: `L:${l.id}`, fb: l.name, speak: bNameSpeech(l) });
 const bMyClip = (key) => B.cfg && B.cfg.useMyVoice && B.clips.has(key);
@@ -278,6 +355,8 @@ async function bStartGame(game) {
         return;
     }
     B.round = { game, def, items, i: 0, correct: 0, tries: 0 };
+    // כל ההוראות של הסבב נטענות מראש (הראשונה קודם) – כל שלב מתחיל לדבר מיד
+    if (def.prompt) bPreload(items.flatMap(it => bTextsOf(() => def.prompt(it))));
     bRenderItem();
 }
 
@@ -285,6 +364,7 @@ function bExit() {
     B.round = null;
     bStop();
     if (B.read && B.read.rec) { B.read.rec.stop(); B.read.rec = null; }
+    B.read = null;
     showMenu();
 }
 
@@ -298,7 +378,7 @@ function bRenderItem() {
     const el = fxScreen('b-screen');
     el.innerHTML = bHeader(r.game) + `<div class="b-dots">${dots}</div><div class="b-stage" id="b-stage"></div>`;
     r.def.render(item, document.getElementById('b-stage'));
-    if (r.def.prompt) setTimeout(() => r.def.prompt(item), 250);
+    if (r.def.prompt) setTimeout(() => { if (B.round === r && r.items[r.i] === item) r.def.prompt(item); }, 250);
 }
 
 function bReplay() {
@@ -338,7 +418,7 @@ function bWrong(skills, chosen, el, showAnswer) {
         void el.offsetWidth;
         el.classList.add('b-shake');
     }
-    if (r.tries === 1) setTimeout(bReplay, 400);
+    if (r.tries === 1) setTimeout(() => { if (B.round === r) bReplay(); }, 400);
     if (r.tries >= 2 && showAnswer) showAnswer();
 }
 
@@ -707,7 +787,7 @@ const B_DEFS = {
                         b.disabled = true;
                         bSay(t.s, 0.75);
                         it.next++;
-                        if (it.next === it.w.syl.length) setTimeout(() => { bSay(it.w.w); bRight(`W:${it.w.w}`, st.querySelector('.b-slots')); }, 500);
+                        if (it.next === it.w.syl.length) setTimeout(() => { if (!B.round) return; bSay(it.w.w); bRight(`W:${it.w.w}`, st.querySelector('.b-slots')); }, 500);
                     } else {
                         bWrong(`W:${it.w.w}`, t.s, b, () => st.querySelectorAll('.b-tile2').forEach(x => {
                             if (it.tiles[x.dataset.k].s === it.w.syl[it.next] && !x.disabled) x.classList.add('hint');
@@ -779,7 +859,8 @@ function bReadStart(next) {
     }
     B.read = { text: item.t, title: item.title, words: item.t.split(/\s+/).filter(Boolean), i: -1, rec: null, url: null, result: null, helped: new Set() };
     bReadRender();
-    setTimeout(() => bSay(g('תִּקְרָא', 'תִּקְרְאִי') + ' לִי! לוֹחֲצִים עַל הַמִּיקְרוֹפוֹן'), 300);
+    const rd = B.read;
+    setTimeout(() => { if (B.read === rd) bSay(g('תִּקְרָא', 'תִּקְרְאִי') + ' לִי! לוֹחֲצִים עַל הַמִּיקְרוֹפוֹן'); }, 300);
 }
 
 function bReadRender(state = '') {
@@ -837,8 +918,11 @@ async function bReadRecord() {
         return showToast('🎙️ אי אפשר להקליט בדפדפן הזה');
     }
     bStop();
+    const r = B.read;
+    if (!r) return;
+    let rec;
     try {
-        B.read.rec = await WavRecorder.start({
+        rec = await WavRecorder.start({
             maxMs: 30000,
             onLevel: (lvl) => {
                 const p = document.getElementById('b-read-pet');
@@ -849,6 +933,8 @@ async function bReadRecord() {
     } catch (err) {
         return showToast('🎙️ צריך לאשר את המיקרופון כדי שהדרקון ישמע');
     }
+    if (B.read !== r) { rec.stop(); return; } // יצאו מהמשחק בזמן אישור המיקרופון
+    r.rec = rec;
     B.read.i = 0;
     B.read.result = null;
     B.read.saved = false;

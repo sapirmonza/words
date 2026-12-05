@@ -807,7 +807,7 @@
     let studioClips = new Set();
     let voiceFix = {};
     let fixOpen = null;
-    const nameHack = (n) => n.replace(/([\u05B4\u05B5][\u05BC\u05C1\u05C2]*)י(?=[\u05D0-\u05EA])/g, '$1');
+    const nameHack = (n) => n.replace(/^\S+/, w => w.replace(/([\u05B4\u05B5][\u05BC\u05C1\u05C2]*)י(?=[\u05D0-\u05EA])/g, '$1'));
     let studioRec = null;
 
     function studioList() {

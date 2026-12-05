@@ -71,24 +71,49 @@ const ttsInflight = new Map(); // אותו טקסט שמתבקש פעמיים ב
 let ttsFailStreak = 0;
 let ttsOffUntil = 0;
 let ttsRunning = 0;
+let ttsUrgent = 0; // בקשות של ילד שמחכה עכשיו – קודמות לחימום ברקע
+const ttsMem = new Map(); // הקולות האחרונים בזיכרון – בלי לפנות למסד בכל פעם
+
+function ttsRemember(key, val) {
+  ttsMem.delete(key);
+  ttsMem.set(key, val);
+  if (ttsMem.size > 600) ttsMem.delete(ttsMem.keys().next().value);
+}
 
 async function ttsGet(text) {
   const key = ttsKey(text);
+  const mem = ttsMem.get(key);
+  if (mem) { ttsRemember(key, mem); return mem; }
   const { rows } = await query('SELECT mime, data FROM tts_cache WHERE key = $1', [key]);
-  if (rows[0]) return { mime: rows[0].mime, buf: Buffer.from(rows[0].data, 'base64') };
-  return null;
+  if (!rows[0]) return null;
+  const val = { mime: rows[0].mime, buf: Buffer.from(rows[0].data, 'base64') };
+  ttsRemember(key, val);
+  return val;
+}
+
+// בדיקה קלה אם כבר יש קול (בלי לטעון את הקובץ עצמו)
+async function ttsHas(text) {
+  const key = ttsKey(text);
+  if (ttsMem.has(key)) return true;
+  const { rows } = await query('SELECT 1 FROM tts_cache WHERE key = $1', [key]);
+  return rows.length > 0;
 }
 
 // יוצר קול לטקסט (אם עוד אין) – מחזיר Buffer או null אם השירות לא זמין כרגע
-async function ttsMake(text) {
+async function ttsMake(text, { background = false } = {}) {
   const have = await ttsGet(text);
   if (have) return have;
   if (Date.now() < ttsOffUntil) return null;
   const key = ttsKey(text);
   if (ttsInflight.has(key)) return ttsInflight.get(key);
   const p = (async () => {
-    // לא יותר מ-2 יצירות במקביל
-    while (ttsRunning >= 2) await new Promise((r) => setTimeout(r, 150));
+    // ברקע: אחת בכל פעם, ורק כשאין ילד שמחכה. ילד שמחכה: עד 3 במקביל
+    if (background) {
+      while (ttsRunning >= 1 || ttsUrgent > 0) await new Promise((r) => setTimeout(r, 150));
+    } else {
+      ttsUrgent++;
+      try { while (ttsRunning >= 3) await new Promise((r) => setTimeout(r, 50)); } finally { ttsUrgent--; }
+    }
     ttsRunning++;
     try {
       let mp3;
@@ -100,7 +125,9 @@ async function ttsMake(text) {
       }
       await query('INSERT INTO tts_cache (key, text, mime, data) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [key, text, 'audio/mpeg', mp3.toString('base64')]);
       ttsFailStreak = 0;
-      return { mime: 'audio/mpeg', buf: mp3 };
+      const val = { mime: 'audio/mpeg', buf: mp3 };
+      ttsRemember(key, val);
+      return val;
     } catch (err) {
       ttsFailStreak++;
       if (ttsFailStreak >= 3) {
@@ -120,7 +147,7 @@ async function ttsMake(text) {
 // שם האות כפי שנשלח להקראה. י' אחרי חיריק/צירה ("שִׁין", "בֵּית") ההקראה הופכת לפעמים ל"שִׁיַן" –
 // לכן שולחים "שִׁן", "בֵּת". ההורה יכול לבחור הגייה אחרת לכל אות באולפן (fixes)
 export function letterNameSpeech(l, fixes = {}) {
-  return fixes[l.id] || l.name.replace(/([\u05B4\u05B5][\u05BC\u05C1\u05C2]*)י(?=[\u05D0-\u05EA])/g, '$1');
+  return fixes[l.id] || l.name.replace(/^\S+/, (w) => w.replace(/([\u05B4\u05B5][\u05BC\u05C1\u05C2]*)י(?=[\u05D0-\u05EA])/g, '$1'));
 }
 const letterPhrases = (name) => [name, `אֵיפֹה הָאוֹת ${name}?`, `אֵיפֹה כָּל הָאוֹתִיּוֹת ${name}?`];
 
@@ -148,8 +175,8 @@ export function ttsWarm(texts) {
     while (ttsWarmQueue.length) {
       if (Date.now() < ttsOffUntil) { await new Promise((r) => setTimeout(r, 60000)); continue; }
       const t = ttsWarmQueue.shift();
-      if (await ttsGet(t)) continue;
-      await ttsMake(t);
+      if (await ttsHas(t)) continue;
+      await ttsMake(t, { background: true });
       await new Promise((r) => setTimeout(r, 600)); // בקצב רגוע, כדי לא להעמיס על השירות
     }
     ttsWarming = false;

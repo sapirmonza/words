@@ -620,6 +620,8 @@ function speakCurrentWord() {
     if (window.bSay) {
         bStop();
         bSay(q.word, 0.85, true);
+        // שתי המילים הבאות נטענות כבר עכשיו – יישמעו מיד
+        if (window.bPreload) bPreload(roundQuestions.slice(currentQuestionIndex + 1, currentQuestionIndex + 3).map(x => x.word));
         return;
     }
     try {
