@@ -93,6 +93,7 @@
         .studio-item { border: 2px solid #e2e8f0; border-radius: 12px; padding: 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
         .studio-item.done { border-color: #10b981; background: #f0fdf4; }
         .studio-text { font-size: 1.7rem; font-family: 'Noto Serif Hebrew', serif; }
+        .studio-item:has(.fix-panel) { grid-column: 1 / -1; }
         .fix-panel { width: 100%; display: flex; flex-direction: column; gap: 4px; background: #f8fafc; border-radius: 10px; padding: 6px; }
     </style>
 </head>
@@ -886,13 +887,25 @@
     // כמה כתיבים לאותו שם – ההורה שומע ובוחר את מה שנשמע הכי נכון
     function fixPanel(l) {
         const strip = (s) => s.replace(/[\u0591-\u05C7]/g, '');
-        const options = [...new Set([voiceFix[l.id], nameHack(l.name), l.name, strip(l.name), nameHack(l.name) + '!'].filter(Boolean))];
-        const current = voiceFix[l.id] || nameHack(l.name);
+        const base = nameHack(l.name);
+        // כתיב "לפי השמיעה": א' אחרי קמץ/פתח, כדי שלא יקרא כמו מילה אחרת (דָּלֶת → "דֶּלֶת" של הבית)
+        const alef = base.replace(/([ב-ת][ּׁׂ]*[ַָ][ּׁׂ]*)(?![אה])/g, '$1א');
+        const tet = (s) => s.replace(/ת([ְ-ׇ]*)$/, 'ט$1');
+        const options = [...new Set([voiceFix[l.id], base, l.name, strip(l.name), base + '!',
+            alef, strip(alef), tet(alef), strip(tet(alef))].filter(o => o && o.trim()))];
+        const current = voiceFix[l.id] || base;
         return `<div class="fix-panel">${options.map(o => `<div class="row" style="gap:4px; flex-wrap:nowrap;">
             <button class="btn-light btn-sm" onclick="hilaPlay(${esc(JSON.stringify(o))})">🔊</button>
             <span class="studio-text" style="font-size:1.1rem;">${esc(o)}</span>
             ${o === current ? '<span class="ok">✓</span>' : `<button class="btn-light btn-sm" onclick="setVoiceFix('${l.id}', ${esc(JSON.stringify(o))})">זה</button>`}
-        </div>`).join('')}</div>`;
+        </div>`).join('')}
+        <div class="row" style="gap:4px; flex-wrap:nowrap;">
+            <input id="fix-custom-${l.id}" placeholder="או לכתוב בעצמכם איך זה נשמע" maxlength="40" style="flex:1; min-width:0; font-size:1rem;">
+            <button class="btn-light btn-sm" onclick="const t = document.getElementById('fix-custom-${l.id}').value.trim(); if (t) hilaPlay(t)">🔊</button>
+            <button class="btn-light btn-sm" onclick="const t = document.getElementById('fix-custom-${l.id}').value.trim(); if (t) setVoiceFix('${l.id}', t)">זה</button>
+        </div>
+        ${voiceFix[l.id] ? `<button class="btn-light btn-sm" onclick="setVoiceFix('${l.id}', '')">↺ לחזור לברירת המחדל</button>` : ''}
+        </div>`;
     }
 
     async function setVoiceFix(letterId, text) {
