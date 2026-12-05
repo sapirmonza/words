@@ -49,7 +49,7 @@ const B_PROMPTS = ['אֵיפֹה', 'אֵיפֹה כָּל הָאוֹתִיּוֹ
     'הַדְּרָקוֹן קְצָת עָיֵף. אוּלַי הַפְסָקָה קְטַנָּה?', 'תִּקְרָא לִי! לוֹחֲצִים עַל הַמִּיקְרוֹפוֹן', 'תִּקְרְאִי לִי! לוֹחֲצִים עַל הַמִּיקְרוֹפוֹן'];
 function bPrefetchVoices() {
     const texts = [...B_PROMPTS, ...(B.content.words || []).map(w => w.w), ...bLetters({ finals: true }).map(l => l.name),
-        ...bLetters().flatMap(l => bSoundVowels().map(v => bSyl(l, v).text)), ...(B.content.sentences || []).slice(0, 30).map(s => s.t)];
+        ...bLetters().flatMap(l => bSoundVowels().map(v => bSylSpeech(l, v.sound))), ...(B.content.sentences || []).slice(0, 30).map(s => s.t)];
     for (let i = 0; i < texts.length; i += 80) apiQuiet('/api/b/tts/prefetch', { body: { texts: texts.slice(i, i + 80) } });
 }
 
@@ -67,6 +67,15 @@ function bSoundVowels() {
 }
 // בהברה שעומדת לבד (כמו בתחילת מילה) ג/ד/ת מקבלות דגש, כמו בספרי הקריאה: דָּ, גִּ, תָּ
 const B_DAGESH = { gimel: 1, dalet: 1, tav: 1 };
+function bSylSpeech(l, sound) {
+    const ch = l.ch + (B_DAGESH[l.id] ? '\u05BC' : '');
+    if (sound === 'a') return ch + '\u05B8א';
+    if (sound === 'e') return ch + '\u05B5ה';
+    if (sound === 'i') return ch + '\u05B4י';
+    if (sound === 'o') return l.id === 'vav' ? 'ווֹ' : ch + 'וֹ';
+    if (sound === 'u') return l.id === 'vav' ? 'ווּ' : ch + 'וּ';
+    return ch;
+}
 const bSyl = (l, v) => ({ text: l.ch + (B_DAGESH[l.id] ? 'ּ' : '') + v.mark, key: `S:${l.id}:${v.sound}`, letter: l.id, vowel: v.id, sound: v.sound });
 
 // ---- אות + הסימנים שלה ("גרפמות") ----
@@ -140,9 +149,9 @@ function bSayPhone(text, rate = 0.85) {
         window.speechSynthesis.speak(u);
     });
 }
-function bClip(key, fallback) {
+function bClip(key, fallback, speak) {
     if (!soundEnabled) return Promise.resolve();
-    if (!B.clips.has(key)) return bSay(fallback);
+    if (!(B.cfg && B.cfg.useMyVoice && B.clips.has(key))) return bSay(speak || fallback);
     return new Promise(resolve => {
         const a = new Audio('/api/b/clip/' + encodeURIComponent(key));
         bAudio = a;
@@ -162,12 +171,12 @@ async function bSeq(parts) {
     for (const p of parts) {
         if (B.sayToken !== token) return; // התחיל משפט חדש – מפסיקים את הישן
         if (typeof p === 'string') await bSay(p);
-        else if (p && p.clip) await bClip(p.clip, p.fb);
+        else if (p && p.clip) await bClip(p.clip, p.fb, p.speak);
         else if (p && p.pause) await new Promise(r => setTimeout(r, p.pause));
     }
 }
 const bLetterSound = (l) => ({ clip: `L:${l.id}`, fb: l.name });
-const bSylSound = (s) => ({ clip: s.key, fb: s.text });
+const bSylSound = (s) => ({ clip: s.key, fb: s.text, speak: bSylSpeech(bLetter(s.letter), s.sound) });
 const bPraise = () => bPick([
     { clip: 'P:bravo', fb: 'כָּל הַכָּבוֹד!' }, { clip: 'P:great', fb: 'יוֹפִי!' },
     { clip: 'P:champ', fb: g('אַלּוּף!', 'אַלּוּפָה!') }
@@ -732,7 +741,8 @@ const B_DEFS = {
                 <div class="b-choices b-pseudo">${it.opts.map((o, i) => `<div class="b-pseudo-opt">
                     <button class="b-listen small" data-play="${i}" aria-label="לשמוע">🔊 ${i + 1}</button>
                     <button class="b-choice" data-i="${i}">✔</button></div>`).join('')}</div>`;
-            const play = (o) => bSeq([...o.syl.map(s => ({ clip: s.key, fb: s.text })), ...(o.tail ? [{ clip: `L:${o.tail.id}`, fb: o.tail.ch }] : [])]);
+            // הילה קוראת את השם כולו (בָּטוּשׁ), לא הברה-הברה
+            const play = (o) => bSeq([o.syl.map(s => s.text).join('') + (o.tail ? o.tail.ch : '')]);
             st.querySelectorAll('[data-play]').forEach(b => { b.onclick = () => play(it.opts[b.dataset.play]); });
             const vowelOf = it.syl[it.alt.changed].vowel;
             bBind(st, it.opts, o => o.ok,

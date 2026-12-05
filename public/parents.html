@@ -812,9 +812,13 @@
         b.vowels.filter(v => b.learned.vowels.includes(v.id) && v.sound).forEach(v => { if (!sounds.some(s => s.sound === v.sound)) sounds.push(v); });
         const items = [];
         // אות סופית ואות שקטה – מקליטים את השם ("מֵם סוֹפִית"); שאר האותיות – את הצליל
-        L.forEach(l => items.push({ key: `L:${l.id}`, text: l.silent || l.final ? l.name : l.ch + 'ְ', hint: l.silent || l.final ? 'אומרים את שם האות' : `הצליל של ${l.name} (לא השם)`, group: 'אותיות' }));
-        L.filter(l => !l.final).forEach(l => sounds.forEach(v => items.push({ key: `S:${l.id}:${v.sound}`, text: l.ch + v.mark, hint: '', group: 'הברות' })));
-        [['P:bravo', 'כָּל הַכָּבוֹד!'], ['P:great', 'יוֹפִי!'], ['P:champ', bChild.child.gender === 'girl' ? 'אַלּוּפָה!' : 'אַלּוּף!']].forEach(([key, text]) => items.push({ key, text, hint: '', group: 'מילות עידוד' }));
+        // speak = מה שהילה אומרת (שם האות / "בָּא" במקום "בָּ" כדי שהתנועה תישמע)
+        const dag = (l) => l.ch + (['gimel', 'dalet', 'tav'].includes(l.id) ? 'ּ' : '');
+        const speech = (l, snd) => snd === 'a' ? dag(l) + 'ָא' : snd === 'e' ? dag(l) + 'ֵה' : snd === 'i' ? dag(l) + 'ִי'
+            : snd === 'o' ? (l.id === 'vav' ? 'ווֹ' : dag(l) + 'וֹ') : (l.id === 'vav' ? 'ווּ' : dag(l) + 'וּ');
+        L.forEach(l => items.push({ key: `L:${l.id}`, text: l.silent || l.final ? l.name : l.ch + 'ְ', speak: l.name, hint: l.silent || l.final ? 'אומרים את שם האות' : `הצליל של ${l.name} (לא השם)`, group: 'אותיות' }));
+        L.filter(l => !l.final).forEach(l => sounds.forEach(v => items.push({ key: `S:${l.id}:${v.sound}`, text: dag(l) + v.mark, speak: speech(l, v.sound), hint: '', group: 'הברות' })));
+        [['P:bravo', 'כָּל הַכָּבוֹד!'], ['P:great', 'יוֹפִי!'], ['P:champ', bChild.child.gender === 'girl' ? 'אַלּוּפָה!' : 'אַלּוּף!']].forEach(([key, text]) => items.push({ key, text, speak: text, hint: '', group: 'מילות עידוד' }));
         return items;
     }
 
@@ -832,7 +836,9 @@
         const done = items.filter(i => studioClips.has(i.key)).length;
         const groups = [...new Set(items.map(i => i.group))];
         document.getElementById('studio').innerHTML = `
-            <div class="muted">המשחק ישמיע את הקול שלך במקום הקול של הטלפון (שמבטא אותיות והברות לא נכון). לוחצים 🎙️, אומרים, וזה נשמר לבד (עד 3 שניות).</div>
+            <div class="muted">המשחק מקריא הכול בקול של <b>"הילה"</b> – קול אישה רך וברור (🔊 ליד כל צליל משמיע אותה). אם הקלטת בעצמך ומעדיף את הקול שלך:</div>
+            <label class="row" style="font-weight:800;"><input type="checkbox" ${bChild.useMyVoice ? 'checked' : ''} onchange="bChild.useMyVoice = this.checked; saveBSetting({ useMyVoice: this.checked })"> להשתמש בהקלטות שלי (איפה שיש הקלטה)</label>
+            <div class="muted">להקלטה: לוחצים 🎙️, אומרים, וזה נשמר לבד (עד 3 שניות).</div>
             <div class="stat" style="text-align:right;"><b>${done}/${items.length}</b><span>הוקלטו</span></div>
             ${groups.map(gname => `<details ${gname === 'אותיות' ? 'open' : ''}><summary>${gname} (${items.filter(i => i.group === gname && studioClips.has(i.key)).length}/${items.filter(i => i.group === gname).length})</summary>
                 <div class="studio-grid">${items.filter(i => i.group === gname).map(i => `
@@ -841,7 +847,8 @@
                         ${i.hint ? `<span class="muted" style="font-size:0.7rem;">${esc(i.hint)}</span>` : ''}
                         <span class="row" style="gap:4px; flex-wrap:nowrap;">
                             <button class="btn-primary btn-sm" onclick="studioRecord('${i.key}', this)">🎙️</button>
-                            ${studioClips.has(i.key) ? `<button class="btn-light btn-sm" onclick="studioPlay('${i.key}')">▶</button>` : ''}
+                            <button class="btn-light btn-sm" title="הקול של הילה" onclick="hilaPlay(${esc(JSON.stringify(i.speak))})">🔊</button>
+                            ${studioClips.has(i.key) ? `<button class="btn-light btn-sm" title="ההקלטה שלי" onclick="studioPlay('${i.key}')">▶</button>` : ''}
                         </span>
                     </div>`).join('')}</div></details>`).join('')}`;
     }
@@ -867,6 +874,10 @@
             } catch (e) { alert(e.message); }
             renderStudio();
         }, 2400);
+    }
+
+    function hilaPlay(text) {
+        new Audio('/api/b/tts?t=' + encodeURIComponent(text)).play().catch(() => alert('הקול של הילה עוד לא מוכן – נסו שוב בעוד רגע'));
     }
 
     function studioPlay(key) {

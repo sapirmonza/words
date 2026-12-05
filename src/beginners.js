@@ -9,7 +9,8 @@ import { z } from 'zod';
 import { query } from './db.js';
 import { isCorrect, checkText } from './spell.js';
 import { createHash } from 'node:crypto';
-import { callStructured, aiAvailable, generateSpeech } from './providers.js';
+import { callStructured, aiAvailable } from './providers.js';
+import { edgeSpeak } from './edge-tts.js';
 
 // ---- אותיות (בסדר הלימוד המקובל) ----
 export const B_LETTERS = [
@@ -63,47 +64,88 @@ export const B_VOWELS = [
 export const B_SAME_SOUND = [['mem', 'mem-sofit'], ['nun', 'nun-sofit'], ['khaf', 'kaf-sofit', 'het'], ['fe', 'pe-sofit'], ['tsadi', 'tsadi-sofit'], ['vet', 'vav'], ['tav', 'tet'], ['kof', 'kaf'], ['samekh', 'sin'], ['alef', 'ayin']];
 const sameSound = (a, b) => a === b || B_SAME_SOUND.some((g) => g.includes(a) && g.includes(b));
 
-// ---- קול AI (Gemini) לתוכן: נוצר ברקע פעם אחת לכל טקסט ונשמר לכולם ----
-const TTS_VOICE = 'Sulafat';
-const ttsKey = (text) => createHash('sha1').update(`${TTS_VOICE}|${text}`).digest('hex');
-const ttsQueue = [];
-let ttsWorking = false;
+// ---- קול "הילה" (Edge) לכל התוכן: נוצר פעם אחת לכל טקסט, נשמר במסד ומשותף לכולם ----
+const TTS_VOICE = 'he-IL-HilaNeural';
+const ttsKey = (text) => createHash('sha1').update(`hila|${text}`).digest('hex');
+const ttsInflight = new Map(); // אותו טקסט שמתבקש פעמיים במקביל – יוצר פעם אחת
+let ttsFailStreak = 0;
 let ttsOffUntil = 0;
-function pcmToWav(b64, rate = 24000) {
-  const pcm = Buffer.from(b64, 'base64');
-  const head = Buffer.alloc(44);
-  head.write('RIFF', 0); head.writeUInt32LE(36 + pcm.length, 4); head.write('WAVE', 8);
-  head.write('fmt ', 12); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
-  head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34);
-  head.write('data', 36); head.writeUInt32LE(pcm.length, 40);
-  return Buffer.concat([head, pcm]).toString('base64');
+let ttsRunning = 0;
+
+async function ttsGet(text) {
+  const key = ttsKey(text);
+  const { rows } = await query('SELECT mime, data FROM tts_cache WHERE key = $1', [key]);
+  if (rows[0]) return { mime: rows[0].mime, buf: Buffer.from(rows[0].data, 'base64') };
+  return null;
 }
-async function ttsWorker() {
-  if (ttsWorking) return;
-  ttsWorking = true;
-  try {
-    while (ttsQueue.length && Date.now() > ttsOffUntil) {
-      const { text, ctx } = ttsQueue.shift();
-      const key = ttsKey(text);
-      const { rows } = await query('SELECT 1 FROM tts_cache WHERE key = $1', [key]);
-      if (rows.length || !aiAvailable(ctx)) continue;
+
+// יוצר קול לטקסט (אם עוד אין) – מחזיר Buffer או null אם השירות לא זמין כרגע
+async function ttsMake(text) {
+  const have = await ttsGet(text);
+  if (have) return have;
+  if (Date.now() < ttsOffUntil) return null;
+  const key = ttsKey(text);
+  if (ttsInflight.has(key)) return ttsInflight.get(key);
+  const p = (async () => {
+    // לא יותר מ-2 יצירות במקביל
+    while (ttsRunning >= 2) await new Promise((r) => setTimeout(r, 150));
+    ttsRunning++;
+    try {
+      let mp3;
       try {
-        const out = await generateSpeech(text, ctx, { voice: TTS_VOICE });
-        const rate = parseInt((out.mime.match(/rate=(\d+)/) || [])[1], 10) || 24000;
-        const data = /wav/.test(out.mime) ? out.data : pcmToWav(out.data, rate);
-        await query('INSERT INTO tts_cache (key, text, mime, data) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [key, text, 'audio/wav', data]);
+        mp3 = await edgeSpeak(text, { voice: TTS_VOICE, rate: '-15%' });
       } catch (err) {
-        // לא נתמך / מגבלת שימוש – עוצרים לזמן מה (הטלפון ממשיך להקריא בינתיים)
-        ttsOffUntil = Date.now() + (err.rateLimited ? 10 * 60 * 1000 : 6 * 60 * 60 * 1000);
-        console.warn('[beginners] TTS paused:', err.message);
-        ttsQueue.length = 0;
-        break;
+        if (/HTTP 403/.test(err.message)) mp3 = await edgeSpeak(text, { voice: TTS_VOICE, rate: '-15%' }); // אחרי תיקון שעון
+        else throw err;
       }
-      await new Promise((r) => setTimeout(r, 6500)); // לא יותר מ-~10 בדקה
+      await query('INSERT INTO tts_cache (key, text, mime, data) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [key, text, 'audio/mpeg', mp3.toString('base64')]);
+      ttsFailStreak = 0;
+      return { mime: 'audio/mpeg', buf: mp3 };
+    } catch (err) {
+      ttsFailStreak++;
+      if (ttsFailStreak >= 3) {
+        ttsOffUntil = Date.now() + 30 * 60 * 1000; // השירות לא זמין – הטלפון מקריא בינתיים
+        console.warn('[voice] Hila voice unavailable for 30 min:', err.message);
+      }
+      return null;
+    } finally {
+      ttsRunning--;
+      ttsInflight.delete(key);
     }
-  } finally {
-    ttsWorking = false;
-  }
+  })();
+  ttsInflight.set(key, p);
+  return p;
+}
+
+// ההברה כפי שנשלחת להקראה: "בָּא" במקום "בָּ" – אחרת המנוע בולע את התנועה
+const DAGESH_LETTERS = new Set(['gimel', 'dalet', 'tav']);
+export function syllableSpeech(letter, sound) {
+  const ch = letter.ch + (DAGESH_LETTERS.has(letter.id) ? 'ּ' : '');
+  if (sound === 'a') return `${ch}ָא`;
+  if (sound === 'e') return `${ch}ֵה`;
+  if (sound === 'i') return `${ch}ִי`;
+  if (sound === 'o') return letter.id === 'vav' ? 'ווֹ' : `${ch}וֹ`;
+  if (sound === 'u') return letter.id === 'vav' ? 'ווּ' : `${ch}וּ`;
+  return ch;
+}
+
+// חימום ברקע: כל המילים, המשפטים, הסיפורים, שמות האותיות וההברות – כדי שבזמן המשחק הכול כבר מוכן
+const ttsWarmQueue = [];
+let ttsWarming = false;
+function ttsWarm(texts) {
+  for (const t of texts) if (t && !ttsWarmQueue.includes(t)) ttsWarmQueue.push(t);
+  if (ttsWarming) return;
+  ttsWarming = true;
+  (async () => {
+    while (ttsWarmQueue.length) {
+      if (Date.now() < ttsOffUntil) { await new Promise((r) => setTimeout(r, 60000)); continue; }
+      const t = ttsWarmQueue.shift();
+      if (await ttsGet(t)) continue;
+      await ttsMake(t);
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    ttsWarming = false;
+  })().catch((e) => { ttsWarming = false; console.warn('[voice] warm-up stopped:', e.message); });
 }
 
 export const B_GAMES = ['bubbles', 'catch', 'niqqud', 'feed', 'train', 'first', 'drums', 'picture', 'missing', 'build', 'silly', 'monsters', 'read'];
@@ -222,6 +264,16 @@ function spellOk(text) {
 
 // =============================================================================
 export function registerBeginnerRoutes(app, deps) {
+  // מכינים מראש את הקול של כל התוכן הקבוע (רק מה שעוד חסר)
+  setTimeout(() => {
+    const texts = [
+      ...B_LETTERS.map((l) => l.name),
+      ...B_LETTERS.filter((l) => !l.final).flatMap((l) => ['a', 'e', 'i', 'o', 'u'].map((snd) => syllableSpeech(l, snd))),
+      ...PACK.words.map((w) => w.w), ...PACK.sentences.map((x) => x.t), ...PACK.stories.map((x) => x.t),
+    ];
+    ttsWarm(texts);
+  }, 5000);
+
   const { wrap, aiCtx, requireChild, requireParent, requireLogin } = deps;
 
   // ---- הגדרות ותוכן לילד ----
@@ -233,6 +285,7 @@ export function registerBeginnerRoutes(app, deps) {
       letters: B_LETTERS, vowels: B_VOWELS, games: B_GAMES, labels: B_GAME_LABELS, learned, clips,
       aiReading: child.meta.aiReading !== false && aiAvailable(aiCtx(req)),
       breakMin: child.meta.breakMin || 10,
+      useMyVoice: child.meta.useMyVoice === true,
     });
   }));
 
@@ -334,28 +387,18 @@ Write 12 short sentences (2-5 words) – about half silly/false ("silly": true, 
 
   // ---- קול AI לתוכן ----
   app.get('/api/b/tts', requireLogin, wrap(async (req, res) => {
-    const text = String(req.query.t || '').trim().slice(0, 300);
-    const { rows } = text ? await query('SELECT mime, data FROM tts_cache WHERE key = $1', [ttsKey(text)]) : { rows: [] };
-    if (!rows[0]) return res.status(404).end();
-    res.set('Content-Type', rows[0].mime);
-    res.set('Cache-Control', 'public, max-age=604800');
-    res.send(Buffer.from(rows[0].data, 'base64'));
+    const text = String(req.query.t || '').trim().slice(0, 600);
+    const got = text ? await ttsMake(text) : null;
+    if (!got) return res.status(404).end();
+    res.set('Content-Type', got.mime);
+    res.set('Cache-Control', 'public, max-age=2592000');
+    res.send(got.buf);
   }));
 
   app.post('/api/b/tts/prefetch', requireLogin, wrap(async (req, res) => {
-    const ctx = aiCtx(req);
-    if (!aiAvailable(ctx) || Date.now() < ttsOffUntil) return res.json({ queued: 0 });
-    const texts = (Array.isArray(req.body?.texts) ? req.body.texts : []).map((t) => String(t).trim().slice(0, 300)).filter(Boolean).slice(0, 80);
-    let queued = 0;
-    for (const text of texts) {
-      if (ttsQueue.length >= 300 || ttsQueue.some((q) => q.text === text)) continue;
-      const { rows } = await query('SELECT 1 FROM tts_cache WHERE key = $1', [ttsKey(text)]);
-      if (rows.length) continue;
-      ttsQueue.push({ text, ctx });
-      queued++;
-    }
-    ttsWorker().catch((e) => console.warn('[beginners] TTS worker:', e.message));
-    res.json({ queued });
+    const texts = (Array.isArray(req.body?.texts) ? req.body.texts : []).map((t) => String(t).trim().slice(0, 600)).filter(Boolean).slice(0, 120);
+    ttsWarm(texts);
+    res.json({ queued: texts.length });
   }));
 
   // ---- התקדמות: כל תשובה נרשמת לפי מיומנות (L:mem, V:hiriq, S:mem:i, W:דָּג, C:read) ----
@@ -415,9 +458,10 @@ Write 12 short sentences (2-5 words) – about half silly/false ("silly": true, 
       meta.learned = { letters, vowels };
     }
     if (typeof req.body?.aiReading === 'boolean') meta.aiReading = req.body.aiReading;
+    if (typeof req.body?.useMyVoice === 'boolean') meta.useMyVoice = req.body.useMyVoice;
     if (req.body?.breakMin !== undefined) meta.breakMin = Math.max(5, Math.min(60, parseInt(req.body.breakMin, 10) || 10));
     await saveMeta(c.id, meta);
-    res.json({ track: meta.track || 'advanced', learned: learnedOf(meta), aiReading: meta.aiReading !== false, breakMin: meta.breakMin || 10 });
+    res.json({ track: meta.track || 'advanced', learned: learnedOf(meta), aiReading: meta.aiReading !== false, breakMin: meta.breakMin || 10, useMyVoice: meta.useMyVoice === true });
   }));
 
   app.get('/api/parents/b/child/:id', requireParent, wrap(async (req, res) => {
@@ -454,7 +498,7 @@ Write 12 short sentences (2-5 words) – about half silly/false ("silly": true, 
     }
     const recordings = (await query(`SELECT id, text, ms, result, created_at FROM reading_recordings WHERE child_id = $1 ORDER BY created_at DESC LIMIT 30`, [c.id])).rows;
     res.json({
-      child: { id: c.id, name: c.name, gender: c.gender }, track: meta.track || 'advanced', learned, aiReading: meta.aiReading !== false, breakMin: meta.breakMin || 10,
+      child: { id: c.id, name: c.name, gender: c.gender }, track: meta.track || 'advanced', learned, aiReading: meta.aiReading !== false, breakMin: meta.breakMin || 10, useMyVoice: meta.useMyVoice === true,
       letters: B_LETTERS, vowels: B_VOWELS, letterStats: stat('L:'), vowelStats: stat('V:'),
       confused: Object.entries(pairs).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([pair, n]) => ({ pair, n })),
       recordings,
