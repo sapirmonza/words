@@ -11,7 +11,7 @@ import { CATEGORIES, letterAt } from './categories.js';
 import { isCorrect, normalizeWord, stripPrefix, checkText, cleanHebrewChars } from './spell.js';
 import { pack } from './offline.js';
 import { callStructured, aiAvailable } from './providers.js';
-import { B_GAMES, B_GAME_LABELS } from './beginners.js';
+import { B_GAMES, B_GAME_LABELS, ttsWarm } from './beginners.js';
 
 // ---------------------------------------------------------------------------
 // ימים (לפי שעון ישראל)
@@ -318,7 +318,7 @@ function corruptWord(item) {
 const NIQQUD = /[֑-ׇ]/g;
 const tokenizeWords = (s) => cleanHebrewChars(String(s)).replace(NIQQUD, '').split(/\s+/)
   .map((w) => w.replace(/^[^א-ת0-9]+|[^א-ת0-9]+$/g, '')).filter(Boolean);
-const STORY_SENTENCES = (() => {
+export const STORY_SENTENCES = (() => {
   const out = [];
   for (const s of pack.stories || []) {
     for (const sent of String(s.text || '').split(/(?<=[.!?])\s+/)) {
@@ -736,6 +736,7 @@ export function registerGameRoutes(app, deps) {
           return n >= 3 && n <= 12 && checkText(s.text).length === 0; // כל מילה עברה את המילון
         });
         if (sentences.length >= 3) engine = 'ai';
+        ttsWarm(sentences.map((x) => x.spoken)); // משפטי הכתבה חדשים – בקול של הילה
       } catch (err) {
         console.warn('[dictation] AI failed, using story sentences:', err.message);
       }

@@ -1072,6 +1072,16 @@ async function startDictation() {
 function speakDictation(rate = 0.85) {
     const s = DICT && DICT.sentences[DICT.i];
     if (!s) return;
+    // הקול של "הילה" (מדויק יותר, גם בניקוד); אם אין – הקול של הטלפון
+    if (window.bSay) {
+        bStop();
+        bSay(s.spoken || s.text, rate, true);
+        if (!('speechSynthesis' in window)) {
+            const peek = document.getElementById('dict-peek');
+            if (peek) peek.classList.remove('hidden');
+        }
+        return;
+    }
     if (!('speechSynthesis' in window)) {
         showToast('🔇 הדפדפן לא יודע להקריא. אפשר לבקש ממישהו להקריא את המשפט');
         const peek = document.getElementById('dict-peek');

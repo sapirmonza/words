@@ -48,7 +48,7 @@ const B_PROMPTS = ['אֵיפֹה', 'אֵיפֹה כָּל הָאוֹתִיּוֹ
     'אֲנִי רוֹצֶה', 'יַאק! זֶה', 'לוֹחֲצִים עַל כָּל קָרוֹן', 'אֵיזוֹ תְּמוּנָה?', 'כָּל הַכָּבוֹד!', 'יוֹפִי!', 'אַלּוּף!', 'אַלּוּפָה!',
     'הַדְּרָקוֹן קְצָת עָיֵף. אוּלַי הַפְסָקָה קְטַנָּה?', 'תִּקְרָא לִי! לוֹחֲצִים עַל הַמִּיקְרוֹפוֹן', 'תִּקְרְאִי לִי! לוֹחֲצִים עַל הַמִּיקְרוֹפוֹן'];
 function bPrefetchVoices() {
-    const texts = [...B_PROMPTS, ...(B.content.words || []).map(w => w.w), ...bLetters({ finals: true }).map(l => l.name),
+    const texts = [...B_PROMPTS, ...(B.content.words || []).map(w => w.w), ...bLetters({ finals: true }).flatMap(l => [bNameSpeech(l), `אֵיפֹה הָאוֹת ${bNameSpeech(l)}?`, `אֵיפֹה כָּל הָאוֹתִיּוֹת ${bNameSpeech(l)}?`]),
         ...bLetters().flatMap(l => bSoundVowels().map(v => bSylSpeech(l, v.sound))), ...(B.content.sentences || []).slice(0, 30).map(s => s.t)];
     for (let i = 0; i < texts.length; i += 80) apiQuiet('/api/b/tts/prefetch', { body: { texts: texts.slice(i, i + 80) } });
 }
@@ -113,28 +113,34 @@ function bVoice() {
     const vs = window.speechSynthesis.getVoices().filter(v => (v.lang || '').toLowerCase().replace('_', '-').startsWith('he') || (v.lang || '').toLowerCase().startsWith('iw'));
     return vs.find(v => /hila|carmit|female|woman|google/i.test(v.name)) || vs.find(v => !/asaf|male|man\b/i.test(v.name)) || vs[0];
 }
-const bNoTts = new Map(); // טקסטים שעוד אין להם קול AI (בודקים שוב אחרי 2 דקות)
-function bSay(text, rate = 0.85) {
-    if (!soundEnabled || !text) return Promise.resolve();
+const bNoTts = new Map(); // טקסטים שעוד אין להם קול של הילה (בודקים שוב אחרי 2 דקות)
+// force: הקראה שהילד ביקש (🔊 / הכתבה) – גם כשצלילי המשחק מושתקים
+function bSay(text, rate = 0.85, force = false) {
+    if ((!soundEnabled && !force) || !text) return Promise.resolve();
     const miss = bNoTts.get(text);
-    if (miss && Date.now() - miss < 120000) return bSayPhone(text, rate);
+    if (miss && Date.now() - miss < 120000) return bSayPhone(text, rate, force);
     return new Promise(resolve => {
         const a = new Audio('/api/b/tts?t=' + encodeURIComponent(text));
+        // "לאט יותר": אותה הקלטה, מושמעת לאט (בלי לשנות את גובה הקול)
+        if (rate < 0.7) {
+            a.playbackRate = 0.75;
+            a.preservesPitch = true;
+        }
         bAudio = a;
         let done = false;
         const fin = () => { if (!done) { done = true; resolve(); } };
         // הדפדפן מדווח על קובץ חסר פעמיים (onerror וגם play נכשל) – עוברים לקול הטלפון רק פעם אחת
         let fell = false;
-        const phone = () => { if (done || fell) return; fell = true; bNoTts.set(text, Date.now()); bSayPhone(text, rate).then(fin); };
+        const phone = () => { if (done || fell) return; fell = true; bNoTts.set(text, Date.now()); bSayPhone(text, rate, force).then(fin); };
         a.onended = fin;
         a.onerror = phone;
         setTimeout(fin, 9000);
         a.play().catch(phone);
     });
 }
-function bSayPhone(text, rate = 0.85) {
+function bSayPhone(text, rate = 0.85, force = false) {
     return new Promise(resolve => {
-        if (!soundEnabled || !('speechSynthesis' in window) || !text) return resolve();
+        if ((!soundEnabled && !force) || !('speechSynthesis' in window) || !text) return resolve();
         const u = new SpeechSynthesisUtterance(text);
         u.lang = 'he-IL';
         u.rate = rate;
@@ -175,7 +181,13 @@ async function bSeq(parts) {
         else if (p && p.pause) await new Promise(r => setTimeout(r, p.pause));
     }
 }
-const bLetterSound = (l) => ({ clip: `L:${l.id}`, fb: l.name });
+// שם האות כפי שהילה אומרת אותו ("שִׁן" ולא "שִׁין" – אחרת זה נשמע "שִׁיַן"), או ההגייה שההורה בחר
+function bNameSpeech(l) {
+    const fix = B.cfg && B.cfg.voiceFix && B.cfg.voiceFix[l.id];
+    return fix || l.name.replace(/([\u05B4\u05B5][\u05BC\u05C1\u05C2]*)י(?=[\u05D0-\u05EA])/g, '$1');
+}
+const bLetterSound = (l) => ({ clip: `L:${l.id}`, fb: l.name, speak: bNameSpeech(l) });
+const bMyClip = (key) => B.cfg && B.cfg.useMyVoice && B.clips.has(key);
 const bSylSound = (s) => ({ clip: s.key, fb: s.text, speak: bSylSpeech(bLetter(s.letter), s.sound) });
 const bPraise = () => bPick([
     { clip: 'P:bravo', fb: 'כָּל הַכָּבוֹד!' }, { clip: 'P:great', fb: 'יוֹפִי!' },
@@ -421,7 +433,7 @@ const B_DEFS = {
                 return { t, opts: shuffleArray([t, ...picks]) };
             });
         },
-        prompt(it) { bSeq(['אֵיפֹה', bLetterSound(it.t)]); },
+        prompt(it) { bSeq(bMyClip(`L:${it.t.id}`) ? ['אֵיפֹה', bLetterSound(it.t)] : [`אֵיפֹה הָאוֹת ${bNameSpeech(it.t)}?`]); },
         render(it, st) {
             st.innerHTML = `${bBigListen()}<div class="b-bubbles">${it.opts.map((o, i) =>
                 `<button class="b-choice b-bubble" data-i="${i}" style="--d:${(i * 0.6).toFixed(1)}s">${o.ch}</button>`).join('')}</div>`;
@@ -445,7 +457,7 @@ const B_DEFS = {
                 return { t, cells: shuffleArray(cells) };
             });
         },
-        prompt(it) { bSeq(['אֵיפֹה כָּל הָאוֹתִיּוֹת', bLetterSound(it.t)]); },
+        prompt(it) { bSeq(bMyClip(`L:${it.t.id}`) ? ['אֵיפֹה כָּל הָאוֹתִיּוֹת', bLetterSound(it.t)] : [`אֵיפֹה כָּל הָאוֹתִיּוֹת ${bNameSpeech(it.t)}?`]); },
         render(it, st) {
             st.innerHTML = `<div class="b-target">${it.t.ch}</div><div class="b-grid12">${it.cells.map((c, i) =>
                 `<button class="b-cell" data-i="${i}">${c.ch}</button>`).join('')}</div>`;

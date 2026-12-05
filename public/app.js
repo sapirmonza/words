@@ -616,6 +616,12 @@ function showToast(text) {
 function speakCurrentWord() {
     const q = roundQuestions[currentQuestionIndex];
     if (!q) return;
+    // הקול של "הילה" (נוצר בשרת ונשמר); אם אין – הקול של הטלפון
+    if (window.bSay) {
+        bStop();
+        bSay(q.word, 0.85, true);
+        return;
+    }
     try {
         if ('speechSynthesis' in window) {
             window.speechSynthesis.cancel();
@@ -1682,6 +1688,7 @@ function showMenu() {
     clearTimeout(autoAdvanceTimer);
     try {
         if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        if (window.bStop) bStop();
     } catch (e) {}
 
     window.fxRound = null;

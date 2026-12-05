@@ -10,6 +10,7 @@ import { query } from './db.js';
 import { normalizeItem, CATEGORIES, guessItemShape } from './categories.js';
 import { addExtraWords, cleanHebrewChars, isCorrect } from './spell.js';
 import * as ai from './ai.js';
+import { ttsWarm } from './beginners.js';
 import {
   pack, plantErrors, cleanStory, templatePrompt, autoWords, registerCommon, registerCorpus,
 } from './offline.js';
@@ -27,7 +28,10 @@ async function insertWord(item, source) {
      VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (word, category) DO NOTHING RETURNING *`,
     [item.word, item.category, item.missingIndex, JSON.stringify(item.options), item.context, item.tip, source],
   );
-  if (res.rows[0]) bankTips.set(item.word, item.tip);
+  if (res.rows[0]) {
+    bankTips.set(item.word, item.tip);
+    ttsWarm([item.word]); // כל מילה חדשה במאגר מקבלת מיד קול של הילה
+  }
   return res.rows[0] || null;
 }
 

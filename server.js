@@ -13,8 +13,8 @@ import {
 import { offlineCheckParagraph, offlineItem } from './src/offline.js';
 import { validateKey, testConnection, lastError, aiLog } from './src/providers.js';
 import * as ai from './src/ai.js';
-import { registerGameRoutes, recordActivity } from './src/game.js';
-import { registerBeginnerRoutes } from './src/beginners.js';
+import { registerGameRoutes, recordActivity, STORY_SENTENCES } from './src/game.js';
+import { registerBeginnerRoutes, ttsWarm } from './src/beginners.js';
 import {
   GOOGLE_CLIENT_ID, DEV_LOGIN, initSecrets, loadSession, requireLogin, requireParent, requireChild,
   verifyGoogleCredential, isEmailAllowed, upsertAccount, createSession, destroySession,
@@ -263,6 +263,7 @@ async function upsertMistake(childId, item, source, { countFailure = true } = {}
      RETURNING *, (xmax = 0) AS inserted`,
     [childId, item.word, item.category, item.missingIndex, JSON.stringify(item.options), item.context, item.tip, source, countFailure ? 1 : 0],
   );
+  ttsWarm([item.word]); // קול של הילה למילה (אם עוד אין)
   return rows[0];
 }
 
@@ -622,6 +623,13 @@ const port = process.env.PORT || 3000;
   await initDb();
   await initSecrets();
   await seedIfNeeded();
+  // קול של הילה לכל המילים במאגר ולמשפטי ההכתבה (ברקע; רק מה שעוד חסר)
+  setTimeout(async () => {
+    try {
+      const { rows } = await query('SELECT DISTINCT word FROM words');
+      ttsWarm([...rows.map((r) => r.word), ...STORY_SENTENCES]);
+    } catch (err) { console.warn('[voice] warm-up of the word bank failed:', err.message); }
+  }, 15000);
   // תיקון טקסט ישן – לעולם לא מונע מהאתר לעלות
   await repairForeignChars().catch((err) => console.error('[content] foreign-character repair failed:', err));
   app.listen(port, () => {

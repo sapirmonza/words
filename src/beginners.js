@@ -6,7 +6,7 @@
 // =============================================================================
 import { readFileSync, existsSync } from 'node:fs';
 import { z } from 'zod';
-import { query } from './db.js';
+import { query, kvGet, kvSet } from './db.js';
 import { isCorrect, checkText } from './spell.js';
 import { createHash } from 'node:crypto';
 import { callStructured, aiAvailable } from './providers.js';
@@ -117,6 +117,13 @@ async function ttsMake(text) {
   return p;
 }
 
+// שם האות כפי שנשלח להקראה. י' אחרי חיריק/צירה ("שִׁין", "בֵּית") ההקראה הופכת לפעמים ל"שִׁיַן" –
+// לכן שולחים "שִׁן", "בֵּת". ההורה יכול לבחור הגייה אחרת לכל אות באולפן (fixes)
+export function letterNameSpeech(l, fixes = {}) {
+  return fixes[l.id] || l.name.replace(/([\u05B4\u05B5][\u05BC\u05C1\u05C2]*)י(?=[\u05D0-\u05EA])/g, '$1');
+}
+const letterPhrases = (name) => [name, `אֵיפֹה הָאוֹת ${name}?`, `אֵיפֹה כָּל הָאוֹתִיּוֹת ${name}?`];
+
 // ההברה כפי שנשלחת להקראה: "בָּא" במקום "בָּ" – אחרת המנוע בולע את התנועה
 const DAGESH_LETTERS = new Set(['gimel', 'dalet', 'tav']);
 export function syllableSpeech(letter, sound) {
@@ -132,7 +139,8 @@ export function syllableSpeech(letter, sound) {
 // חימום ברקע: כל המילים, המשפטים, הסיפורים, שמות האותיות וההברות – כדי שבזמן המשחק הכול כבר מוכן
 const ttsWarmQueue = [];
 let ttsWarming = false;
-function ttsWarm(texts) {
+// מוסיף טקסטים לתור יצירת הקול (ברקע, בלי לחכות). משמש גם את המסלול המתקדם
+export function ttsWarm(texts) {
   for (const t of texts) if (t && !ttsWarmQueue.includes(t)) ttsWarmQueue.push(t);
   if (ttsWarming) return;
   ttsWarming = true;
@@ -142,7 +150,7 @@ function ttsWarm(texts) {
       const t = ttsWarmQueue.shift();
       if (await ttsGet(t)) continue;
       await ttsMake(t);
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, 600)); // בקצב רגוע, כדי לא להעמיס על השירות
     }
     ttsWarming = false;
   })().catch((e) => { ttsWarming = false; console.warn('[voice] warm-up stopped:', e.message); });
@@ -267,7 +275,7 @@ export function registerBeginnerRoutes(app, deps) {
   // מכינים מראש את הקול של כל התוכן הקבוע (רק מה שעוד חסר)
   setTimeout(() => {
     const texts = [
-      ...B_LETTERS.map((l) => l.name),
+      ...B_LETTERS.flatMap((l) => letterPhrases(letterNameSpeech(l))),
       ...B_LETTERS.filter((l) => !l.final).flatMap((l) => ['a', 'e', 'i', 'o', 'u'].map((snd) => syllableSpeech(l, snd))),
       ...PACK.words.map((w) => w.w), ...PACK.sentences.map((x) => x.t), ...PACK.stories.map((x) => x.t),
     ];
@@ -286,6 +294,7 @@ export function registerBeginnerRoutes(app, deps) {
       aiReading: child.meta.aiReading !== false && aiAvailable(aiCtx(req)),
       breakMin: child.meta.breakMin || 10,
       useMyVoice: child.meta.useMyVoice === true,
+      voiceFix: await kvGet(`voicefix:${child.account_id}`, {}),
     });
   }));
 
@@ -424,7 +433,19 @@ Write 12 short sentences (2-5 words) – about half silly/false ("silly": true, 
 
   app.get('/api/parents/b/clips', requireParent, wrap(async (req, res) => {
     const { rows } = await query(`SELECT key, created_at FROM audio_clips WHERE account_id = $1`, [req.auth.account.id]);
-    res.json({ clips: rows, letters: B_LETTERS, vowels: B_VOWELS });
+    res.json({ clips: rows, letters: B_LETTERS, vowels: B_VOWELS, voiceFix: await kvGet(`voicefix:${req.auth.account.id}`, {}) });
+  }));
+
+  // ההורה בוחר איך הילה תגיד שם של אות (למשל "שִׁן" במקום "שִׁין")
+  app.put('/api/parents/b/voice-fix', requireParent, wrap(async (req, res) => {
+    const l = B_LETTERS.find((x) => x.id === req.body?.letterId);
+    if (!l) return res.status(400).json({ error: 'אות לא מוכרת' });
+    const fixes = await kvGet(`voicefix:${req.auth.account.id}`, {});
+    const text = String(req.body?.text || '').trim().slice(0, 40);
+    if (text) fixes[l.id] = text; else delete fixes[l.id];
+    await kvSet(`voicefix:${req.auth.account.id}`, fixes);
+    ttsWarm(letterPhrases(letterNameSpeech(l, fixes)));
+    res.json({ voiceFix: fixes });
   }));
 
   app.put('/api/parents/b/clip', requireParent, wrap(async (req, res) => {
