@@ -1923,3 +1923,40 @@ window.addEventListener('pagehide', () => {
 });
 
 window.addEventListener('DOMContentLoaded', boot);
+
+// -------------------------------------------------------------------------
+// המסך לא נכבה באמצע משחק (Wake Lock): נדלק בכל נגיעה, ומשתחרר אחרי 5 דקות בלי נגיעה
+// כדי לא לרוקן סוללה כששוכחים את הטלפון פתוח. בדפדפן שלא תומך – פשוט לא קורה כלום
+// -------------------------------------------------------------------------
+const keepAwake = (() => {
+    const IDLE_MS = 5 * 60 * 1000;
+    let lock = null;
+    let idleTimer = null;
+    let asking = false;
+    async function grab() {
+        if (lock || asking || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+        asking = true;
+        try {
+            lock = await navigator.wakeLock.request('screen');
+            lock.addEventListener('release', () => { lock = null; });
+        } catch (e) {
+            lock = null; // למשל מצב חיסכון בסוללה – לא נורא
+        } finally {
+            asking = false;
+        }
+    }
+    function release() {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+        if (lock) { lock.release().catch(() => {}); lock = null; }
+    }
+    function touch() {
+        grab();
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(release, IDLE_MS);
+    }
+    ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, touch, { passive: true, capture: true }));
+    // חזרה לאפליקציה (הדפדפן משחרר את הנעילה כשעוברים לאפליקציה אחרת)
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && idleTimer) grab(); });
+    return { touch, release, get active() { return !!lock; } };
+})();
