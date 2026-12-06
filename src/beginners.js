@@ -260,18 +260,31 @@ function learnedOf(meta) {
   };
 }
 
+// טקסט מנוקד במלואו? (ה-AI מחזיר לפעמים משפט בלי ניקוד – ילד בכיתה א' לא יכול לקרוא אותו)
+// בכל מילה: לפחות סימן ניקוד אחד לכל שתי אותיות (דגש בוּ נספר – זה שורוק)
+export function fullyPointed(text) {
+  return String(text).normalize('NFC').split(/s+/).every((w) => {
+    let letters = 0;
+    let marks = 0;
+    for (const ch of w) {
+      const c = ch.charCodeAt(0);
+      if (c >= 0x05D0 && c <= 0x05EA) letters++;
+      else if (c >= 0x05B0 && c <= 0x05BC) marks++;
+    }
+    return letters < 2 || marks >= Math.max(1, Math.floor(letters / 2));
+  });
+}
+
 // כמה "חסר" לפריט: 0 = הכול נלמד
 function missingCount(item, learned) {
   const L = new Set(learned.letters);
   const V = new Set(learned.vowels);
   return item.need.letters.filter((x) => !L.has(x)).length + item.need.vowels.filter((x) => !V.has(x)).length;
 }
-// פריטים שמתאימים למה שנלמד. אם יש מעט מדי – מוסיפים את הכי קרובים (חסרה אות/ניקוד אחד וכו')
-function fitting(list, learned, min) {
-  const scored = list.map((x) => ({ x, miss: missingCount(x, learned) })).sort((a, b) => a.miss - b.miss);
-  const exact = scored.filter((s) => s.miss === 0).map((s) => s.x);
-  if (exact.length >= min) return exact;
-  return scored.slice(0, Math.max(min, exact.length)).map((s) => s.x);
+// רק פריטים שמתאימים בדיוק למה שנלמד (כל האותיות וכל סימני הניקוד) ומנוקדים במלואם.
+// אם יש מעט – ה-AI כותב עוד ברקע; לא "משלימים" במשהו שהילד עוד לא למד
+function fitting(list, learned) {
+  return list.filter((x) => missingCount(x, learned) === 0 && fullyPointed(x.w || x.t));
 }
 
 const childMeta = async (childId) => {
@@ -370,17 +383,16 @@ export function registerBeginnerRoutes(app, deps) {
     const pool = (await query(`SELECT kind, payload FROM content_pool WHERE kind IN ('b_sentence', 'b_story')`)).rows;
     const extraS = pool.filter((r) => r.kind === 'b_sentence').map((r) => ({ ...r.payload, need: needs(r.payload.t), ai: true }));
     const extraT = pool.filter((r) => r.kind === 'b_story').map((r) => ({ ...r.payload, need: needs(r.payload.t), ai: true }));
-    const words = fitting(PACK.words, learned, 12);
-    const sentences = fitting([...PACK.sentences, ...extraS], learned, 10);
-    const stories = fitting([...PACK.stories, ...extraT], learned, 4);
+    const words = fitting(PACK.words, learned);
+    const sentences = fitting([...PACK.sentences, ...extraS], learned);
+    const stories = fitting([...PACK.stories, ...extraT], learned);
     res.json({
       words: words.map(({ need, ...w }) => ({ ...w, letters: need.letters, vowels: need.vowels })),
       sentences: sentences.map(({ need, ...s }) => s),
       stories: stories.map(({ need, ...s }) => s),
     });
     // מעט סיפורים שמתאימים בדיוק? ה-AI כותב עוד ברקע (נבדקים מול המילון ומול מה שנלמד)
-    const exactStories = [...PACK.stories, ...extraT].filter((s) => missingCount(s, learned) === 0).length;
-    if (exactStories < 6 && aiAvailable(aiCtx(req))) generateFor(learned, aiCtx(req)).catch((e) => console.warn('[beginners] generate failed:', e.message));
+    if ((stories.length < 6 || sentences.length < 12) && aiAvailable(aiCtx(req))) generateFor(learned, aiCtx(req)).catch((e) => console.warn('[beginners] generate failed:', e.message));
   }));
 
   const generating = new Set();
@@ -405,13 +417,13 @@ Write 12 short sentences (2-5 words) – about half silly/false ("silly": true, 
       let added = 0;
       for (const s of out.sentences) {
         const item = { t: s.t.trim(), silly: s.silly };
-        if (!item.t || missingCount({ need: needs(item.t) }, learnedSet) > 0 || !spellOk(item.t)) continue;
+        if (!item.t || !fullyPointed(item.t) || missingCount({ need: needs(item.t) }, learnedSet) > 0 || !spellOk(item.t)) continue;
         await query(`INSERT INTO content_pool (kind, payload, source) VALUES ('b_sentence', $1, 'gemini')`, [JSON.stringify(item)]);
         added++;
       }
       for (const s of out.stories) {
         const item = { title: s.title.trim(), t: s.t.trim() };
-        if (!item.t || missingCount({ need: needs(item.t) }, learnedSet) > 0 || !spellOk(item.t)) continue;
+        if (!item.t || !fullyPointed(item.t) || missingCount({ need: needs(item.t) }, learnedSet) > 0 || !spellOk(item.t)) continue;
         await query(`INSERT INTO content_pool (kind, payload, source) VALUES ('b_story', $1, 'gemini')`, [JSON.stringify(item)]);
         added++;
       }

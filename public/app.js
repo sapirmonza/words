@@ -1289,6 +1289,8 @@ function onDetectiveWordClick(idx) {
     const fixInput = document.getElementById('detective-fix-input');
     document.getElementById('detective-fix-label').innerHTML = `מצאת שגיאה במילה <span class="typo-pill-wrong">${escapeHtml(tok.core)}</span>! ${g('כתוב', 'כתבי')} אותה נכון:`;
     fixInput.value = '';
+    const giveUp = document.querySelector('.detective-giveup');
+    if (giveUp) giveUp.textContent = `🤷 לא ${g('יודע', 'יודעת')} – תראו לי איך כותבים`;
     document.getElementById('detective-fix-box').classList.remove('hidden');
 
     fixInput.onkeydown = (e) => {
@@ -1384,6 +1386,32 @@ function submitDetectiveFix() {
         addMistakeToStorage(itemFromFix(tok.fixInfo, currentStory.title), 'detective');
         showToast(`❌ לא מדויק, ${g('נסה', 'נסי')} שוב! רמז: ${tok.fixInfo.tip}`);
         input.focus();
+    }
+}
+
+// "לא יודע": מראים את התיקון (בלי כוכבים), המילה נכנסת ל"התיקון שלי" – ואפשר להמשיך ולסיים את הסיפור
+function revealDetectiveFix() {
+    const idx = detectiveState.selectedTokenIdx;
+    if (idx < 0) return;
+    const tok = detectiveState.tokens[idx];
+    tok.core = tok.fixInfo.correct;
+    tok.isFixed = true;
+    tok.revealed = true;
+    detectiveState.selectedTokenIdx = -1;
+    detectiveState.fixedCount++;
+    addMistakeToStorage(itemFromFix(tok.fixInfo, currentStory.title), 'detective');
+    updateDetectiveProgress();
+    renderDetectiveTokens();
+    document.getElementById('detective-fix-box').classList.add('hidden');
+    const tipBanner = document.getElementById('detective-tip-banner');
+    tipBanner.innerHTML = `📖 כותבים כך: <strong>${escapeHtml(tok.fixInfo.correct)}</strong> • 💡 ${escapeHtml(tok.fixInfo.tip)}<br><span style="font-size:0.85em; opacity:0.8;">המילה נוספה ל"התיקון שלי" – נתרגל אותה 💪</span>`;
+    tipBanner.classList.remove('hidden');
+    if (window.bSay) bSay(tok.fixInfo.correct, 0.85, true);
+    if (detectiveState.fixedCount === detectiveState.totalFixes && !detectiveState.completed) {
+        detectiveState.completed = true;
+        apiQuiet('/api/activity', { body: { kind: 'detective' } });
+        playSound('victory');
+        showToast(`🏁 סיימת את הסיפור! ${g('בוא', 'בואי')} לסיפור הבא`);
     }
 }
 

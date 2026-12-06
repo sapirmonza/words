@@ -885,10 +885,24 @@
         .detective-fix-row {
             display: flex;
             gap: 8px;
+            min-width: 0;
+        }
+
+        .detective-giveup {
+            align-self: center;
+            background: transparent;
+            color: #92400e;
+            font-size: 0.85rem;
+            font-weight: 800;
+            padding: 4px 10px;
+            border-radius: 10px;
+            text-decoration: underline;
         }
 
         .detective-fix-input {
             flex: 1;
+            min-width: 0;
+            width: 100%;
             font-size: 1.25rem;
             font-weight: 900;
             text-align: center;
@@ -905,9 +919,11 @@
             color: #ffffff;
             font-size: 1rem;
             font-weight: 900;
-            padding: 10px 18px;
+            padding: 10px 14px;
             border-radius: 12px;
             box-shadow: 0 3px 0 #047857;
+            flex-shrink: 0;
+            white-space: nowrap;
         }
 
         .detective-tip-banner {
@@ -1762,8 +1778,9 @@
                     <div id="detective-fix-label" class="detective-fix-label">מצאת מילה שגויה! איך כותבים אותה נכון?</div>
                     <div class="detective-fix-row">
                         <input id="detective-fix-input" class="detective-fix-input" type="text" dir="rtl" autocomplete="off" placeholder="כאן כותבים את התיקון..." />
-                        <button class="detective-fix-submit" onclick="submitDetectiveFix()">תיקון ✓</button>
+                        <button class="detective-fix-submit" onclick="submitDetectiveFix()">✓ תיקון</button>
                     </div>
+                    <button class="detective-giveup" onclick="revealDetectiveFix()">🤷 לא יודע/ת – תראו לי איך כותבים</button>
                 </div>
 
                 <!-- טיפ אחרי תיקון -->

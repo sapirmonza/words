@@ -163,8 +163,15 @@ function bTextsOf(fn) {
 }
 
 // force: הקראה שהילד ביקש (🔊 / הכתבה) – גם כשצלילי המשחק מושתקים
+// כל אמירה חדשה קוטעת את מה שנאמר קודם – אף פעם לא שני קולות יחד
 function bSay(text, rate = 0.85, force = false) {
     if (B.collect) { if (text) B.collect.push(text); return Promise.resolve(); }
+    if ((!soundEnabled && !force) || !text) return Promise.resolve();
+    bStop();
+    return bSayRaw(text, rate, force);
+}
+// אמירה בתוך רצף (bSeq) – בלי לעצור את הרצף עצמו
+function bSayRaw(text, rate = 0.85, force = false) {
     if ((!soundEnabled && !force) || !text) return Promise.resolve();
     const gen = bGen;
     const miss = bNoTts.get(text);
@@ -225,7 +232,7 @@ function bSayPhone(text, rate = 0.85, force = false) {
 function bClip(key, fallback, speak) {
     if (B.collect) { if (!bMyClip(key)) B.collect.push(speak || fallback); return Promise.resolve(); }
     if (!soundEnabled) return Promise.resolve();
-    if (!bMyClip(key)) return bSay(speak || fallback);
+    if (!bMyClip(key)) return bSayRaw(speak || fallback);
     const gen = bGen;
     return new Promise(resolve => {
         const a = new Audio('/api/b/clip/' + encodeURIComponent(key));
@@ -235,7 +242,7 @@ function bClip(key, fallback, speak) {
         const fin = () => { if (!done) { done = true; bLive.delete(a); bFins.delete(fin); resolve(); } };
         bFins.add(fin);
         let fell = false;
-        const back = () => { if (done || fell) return; fell = true; if (gen !== bGen) return fin(); bSay(speak || fallback).then(fin); };
+        const back = () => { if (done || fell) return; fell = true; if (gen !== bGen) return fin(); bSayRaw(speak || fallback).then(fin); };
         a.onended = fin;
         a.onerror = back;
         setTimeout(fin, 6000);
@@ -253,7 +260,7 @@ async function bSeq(parts) {
     bPreload(bTextsOf(() => bSeq(parts)));
     for (const p of parts) {
         if (B.sayToken !== token) return; // התחיל משפט חדש / יצאנו – מפסיקים את הישן
-        if (typeof p === 'string') await bSay(p);
+        if (typeof p === 'string') await bSayRaw(p);
         else if (p && p.clip) await bClip(p.clip, p.fb, p.speak);
         else if (p && p.pause) await new Promise(r => setTimeout(r, p.pause));
     }
@@ -327,7 +334,7 @@ function bHeader(game) {
     return `<header class="game-top-bar fx-top b-top">
         <button class="btn-home" onclick="bExit()" aria-label="הביתה">🏠</button>
         <h2 class="fx-title">${B_ICONS[game]} ${B_SHORT[game]}</h2>
-        <button class="b-say" onclick="bReplay()" aria-label="לשמוע שוב">🔊</button>
+        <button class="b-say" onclick="bReplay()" aria-label="מה עושים?">🔊❓</button>
         <div class="game-stars-pill"><span>⭐</span><span class="fx-stars">${totalStars}</span></div>
     </header>`;
 }
@@ -355,8 +362,8 @@ async function bStartGame(game) {
         return;
     }
     B.round = { game, def, items, i: 0, correct: 0, tries: 0 };
-    // כל ההוראות של הסבב נטענות מראש (הראשונה קודם) – כל שלב מתחיל לדבר מיד
-    if (def.prompt) bPreload(items.flatMap(it => bTextsOf(() => def.prompt(it))));
+    // כל מה שייאמר בסבב נטען מראש (הראשון קודם) – כל שלב מתחיל לדבר מיד
+    bPreload(items.flatMap((it, i) => bTextsOf(() => bSeq(bPromptParts(def, it, i === 0)))));
     bRenderItem();
 }
 
@@ -378,13 +385,29 @@ function bRenderItem() {
     const el = fxScreen('b-screen');
     el.innerHTML = bHeader(r.game) + `<div class="b-dots">${dots}</div><div class="b-stage" id="b-stage"></div>`;
     r.def.render(item, document.getElementById('b-stage'));
-    if (r.def.prompt) setTimeout(() => { if (B.round === r && r.items[r.i] === item) r.def.prompt(item); }, 250);
+    const parts = bPromptParts(r.def, item, r.i === 0);
+    if (parts.length) setTimeout(() => { if (B.round === r && r.items[r.i] === item) bSeq(parts); }, 250);
 }
 
+// מה נאמר בתחילת שלב: ההוראה (intro) רק בשלב הראשון של הסבב, ואחריה מה שמשתנה בכל שלב (ask)
+function bPromptParts(def, item, withIntro) {
+    const ask = def.ask ? def.ask(item) : [];
+    const intro = withIntro && def.intro ? [def.intro] : [];
+    return intro.length && ask.length ? [...intro, { pause: 200 }, ...ask] : [...intro, ...ask];
+}
+
+// 🔊 למעלה: ההוראה המלאה מחדש (למי ששכח מה עושים)
 function bReplay() {
     const r = B.round;
-    if (r && r.def.prompt) r.def.prompt(r.items[r.i]);
+    if (r) bSeq(bPromptParts(r.def, r.items[r.i], true));
     else if (B.read) bSay(B.read.text, 0.7);
+}
+// 🔊 הגדול במשחק: רק האות / ההברה / המילה ששומעים
+function bReplayAsk() {
+    const r = B.round;
+    if (!r) return;
+    const ask = r.def.ask ? r.def.ask(r.items[r.i]) : [];
+    bSeq(ask.length ? ask : bPromptParts(r.def, r.items[r.i], true));
 }
 
 async function bRight(skills, el) {
@@ -418,7 +441,11 @@ function bWrong(skills, chosen, el, showAnswer) {
         void el.offsetWidth;
         el.classList.add('b-shake');
     }
-    if (r.tries === 1) setTimeout(() => { if (B.round === r) bReplay(); }, 400);
+    // טעות ראשונה: שומעים שוב רק את מה שמחפשים (לא את כל ההוראה)
+    if (r.tries === 1 && r.def.replayOnWrong !== false) {
+        const ask = r.def.ask ? r.def.ask(r.items[r.i]) : [];
+        if (ask.length) setTimeout(() => { if (B.round === r) bSeq(ask); }, 400);
+    }
     if (r.tries >= 2 && showAnswer) showAnswer();
 }
 
@@ -488,7 +515,7 @@ function bBind(stage, opts, isRight, onRight, onWrong) {
     });
 }
 const bWords = (filter) => (B.content.words || []).filter(filter || (() => true));
-const bBigListen = () => `<button class="b-listen" onclick="bReplay()" aria-label="לשמוע">🔊</button>`;
+const bBigListen = () => `<button class="b-listen" onclick="bReplayAsk()" aria-label="לשמוע">🔊</button>`;
 
 // ---------------------------------------------------------------------------
 // המשחקים
@@ -513,7 +540,7 @@ const B_DEFS = {
                 return { t, opts: shuffleArray([t, ...picks]) };
             });
         },
-        prompt(it) { bSeq(bMyClip(`L:${it.t.id}`) ? ['אֵיפֹה', bLetterSound(it.t)] : [`אֵיפֹה הָאוֹת ${bNameSpeech(it.t)}?`]); },
+        ask(it) { return bMyClip(`L:${it.t.id}`) ? ['אֵיפֹה', bLetterSound(it.t)] : [`אֵיפֹה הָאוֹת ${bNameSpeech(it.t)}?`]; },
         render(it, st) {
             st.innerHTML = `${bBigListen()}<div class="b-bubbles">${it.opts.map((o, i) =>
                 `<button class="b-choice b-bubble" data-i="${i}" style="--d:${(i * 0.6).toFixed(1)}s">${o.ch}</button>`).join('')}</div>`;
@@ -537,7 +564,7 @@ const B_DEFS = {
                 return { t, cells: shuffleArray(cells) };
             });
         },
-        prompt(it) { bSeq(bMyClip(`L:${it.t.id}`) ? ['אֵיפֹה כָּל הָאוֹתִיּוֹת', bLetterSound(it.t)] : [`אֵיפֹה כָּל הָאוֹתִיּוֹת ${bNameSpeech(it.t)}?`]); },
+        ask(it) { return bMyClip(`L:${it.t.id}`) ? ['אֵיפֹה כָּל הָאוֹתִיּוֹת', bLetterSound(it.t)] : [`אֵיפֹה כָּל הָאוֹתִיּוֹת ${bNameSpeech(it.t)}?`]; },
         render(it, st) {
             st.innerHTML = `<div class="b-target">${it.t.ch}</div><div class="b-grid12">${it.cells.map((c, i) =>
                 `<button class="b-cell" data-i="${i}">${c.ch}</button>`).join('')}</div>`;
@@ -577,12 +604,13 @@ const B_DEFS = {
                 return { t, opts: shuffleArray([t, ...bSample(vs.filter(v => v.sound !== t.sound), Math.min(2, vs.length - 1)).map(v => bSyl(l, v))]) };
             });
         },
-        prompt(it) { bSeq([bSylSound(it.t)]); },
+        replayOnWrong: false,
+        ask(it) { return [bSylSound(it.t)]; },
         render(it, st) {
             st.innerHTML = bBigListen() + bChoices(it.opts.map(o => ({ html: `<span class="b-syl">${o.text}</span>` })));
             bBind(st, it.opts, o => o.text === it.t.text,
                 (o, btn) => bRight([`S:${it.t.letter}:${it.t.sound}`, `V:${it.t.vowel}`], btn),
-                (o, btn, hint) => { bSay(o.text); bWrong([`V:${it.t.vowel}`], o.vowel, btn, hint); });
+                (o, btn, hint) => { bSeq([bSylSound(o), { pause: 500 }, bSylSound(it.t)]); bWrong([`V:${it.t.vowel}`], o.vowel, btn, hint); });
         }
     },
 
@@ -599,7 +627,8 @@ const B_DEFS = {
                 return { t, opts: shuffleArray(opts), color: bPick(['#4ADE80', '#F472B6', '#38BDF8', '#FBBF24', '#A78BFA']) };
             });
         },
-        prompt(it) { bSeq(['אֲנִי רוֹצֶה', bSylSound(it.t)]); },
+        replayOnWrong: false,
+        ask(it) { return ['אֲנִי רוֹצֶה', bSylSound(it.t)]; },
         render(it, st) {
             st.innerHTML = `<div class="b-monster" id="b-monster">${monsterSvg(it.color, 150)}</div>
                 ${bChoices(it.opts.map(o => ({ html: `<span class="b-cookie">🍪</span><span class="b-syl">${o.text}</span>` })), 'b-cookies')}`;
@@ -617,7 +646,9 @@ const B_DEFS = {
             if (ws.length < 3) return [];
             return bSample(ws, 4).map(w => ({ w, opts: shuffleArray([w, ...bSample(bWords(x => x.w !== w.w), 2)]), tapped: new Set() }));
         },
-        prompt(it) { bSay(it.done ? 'אֵיזוֹ תְּמוּנָה?' : 'לוֹחֲצִים עַל כָּל קָרוֹן'); },
+        intro: 'לוֹחֲצִים עַל כָּל קָרוֹן',
+        replayOnWrong: false,
+        ask(it) { return it.done ? ['אֵיזוֹ תְּמוּנָה?'] : []; },
         render(it, st) {
             st.innerHTML = `<div class="b-train">${it.w.syl.map((s, i) => `<button class="b-car" data-i="${i}"><span class="b-syl">${s}</span></button>`).join('')}<span class="b-engine">🚂</span></div>
                 <button class="b-btn b-go hidden" id="b-go">🚂 יוצאים!</button><div id="b-pics"></div>`;
@@ -657,7 +688,8 @@ const B_DEFS = {
                 return { w, t, opts: shuffleArray([t, ...bSample(ls.filter(l => !avoid.has(l.id) && !bSame(l.id, t.id)), 2)]) };
             });
         },
-        prompt(it) { bSeq(['בְּאֵיזוֹ אוֹת מַתְחִילָה הַמִּלָּה', { pause: 200 }, it.w.w]); },
+        intro: 'בְּאֵיזוֹ אוֹת מַתְחִילָה הַמִּלָּה',
+        ask(it) { return [it.w.w]; },
         render(it, st) {
             st.innerHTML = `<div class="b-pic-big">${it.w.pic}</div>${bBigListen()}` + bChoices(it.opts.map(o => ({ html: `<span class="b-letter">${o.ch}</span>` })));
             bBind(st, it.opts, o => o.id === it.t.id,
@@ -673,7 +705,9 @@ const B_DEFS = {
             if (!ws.length) return [];
             return bSample(ws, 5).map(w => ({ w, taps: 0 }));
         },
-        prompt(it) { bSeq([it.w.w, { pause: 200 }, 'כַּמָּה הֲבָרוֹת?']); },
+        intro: 'כַּמָּה הֲבָרוֹת?',
+        replayOnWrong: false,
+        ask(it) { return [it.w.w]; },
         render(it, st) {
             st.innerHTML = `<div class="b-pic-big">${it.w.pic}</div>
                 <div class="b-taps" id="b-taps"></div>
@@ -717,7 +751,7 @@ const B_DEFS = {
             if (ws.length < 3) return [];
             return bSample(ws, 6).map(w => ({ w, opts: shuffleArray([w, ...bSample(bWords(x => x.w !== w.w && x.pic !== w.pic), 2)]) }));
         },
-        prompt() { bSay('קוֹרְאִים אֶת הַמִּלָּה, וּבוֹחֲרִים תְּמוּנָה'); },
+        intro: 'קוֹרְאִים אֶת הַמִּלָּה, וּבוֹחֲרִים תְּמוּנָה',
         render(it, st) {
             st.innerHTML = `<div class="b-word">${it.w.w}</div><button class="b-help" id="b-help">🔊 עזרה</button>` +
                 bChoices(it.opts.map(o => ({ html: `<span class="b-pic">${o.pic}</span>` })), 'b-pics3');
@@ -751,7 +785,8 @@ const B_DEFS = {
             }
             return items;
         },
-        prompt(it) { bSeq(['אֵיזֶה נִקּוּד חָסֵר?', { pause: 200 }, it.w.w]); },
+        intro: 'אֵיזֶה נִקּוּד חָסֵר?',
+        ask(it) { return [it.w.w]; },
         render(it, st) {
             st.innerHTML = `<div class="b-pic-big small">${it.w.pic}</div><div class="b-word">${it.display}</div>` +
                 bChoices(it.opts.map(o => ({ html: `<span class="b-mark">◌${o.mark}</span><span class="b-mark-name">${o.name}</span>` })));
@@ -773,7 +808,8 @@ const B_DEFS = {
                 return { w, tiles, next: 0 };
             });
         },
-        prompt(it) { bSeq(['בּוֹנִים אֶת הַמִּלָּה', { pause: 200 }, it.w.w]); },
+        intro: 'בּוֹנִים אֶת הַמִּלָּה',
+        ask(it) { return [it.w.w]; },
         render(it, st) {
             st.innerHTML = `<div class="b-pic-big small">${it.w.pic}</div>
                 <div class="b-slots">${it.w.syl.map((_, i) => `<span class="b-slot" data-i="${i}"></span>`).join('')}</div>
@@ -805,7 +841,7 @@ const B_DEFS = {
             if (!ss.length) return [];
             return bSample(ss, 6);
         },
-        prompt() { bSay('קוֹרְאִים: זֶה נָכוֹן אוֹ מַצְחִיק?'); },
+        intro: 'קוֹרְאִים: זֶה נָכוֹן אוֹ מַצְחִיק?',
         render(it, st) {
             st.innerHTML = `<div class="b-sentence">${it.t}</div><button class="b-help" id="b-help">🔊 עזרה</button>` +
                 bChoices([{ html: '👍<span>נָכוֹן</span>', v: 'ok' }, { html: '😂<span>מַצְחִיק</span>', v: 'silly' }], 'b-yesno');
@@ -827,7 +863,7 @@ const B_DEFS = {
                 return { ...it, opts: shuffleArray([{ ...right, ok: true }, { ...wrong, ok: false }]), color: bPick(['#4ADE80', '#F472B6', '#38BDF8', '#FBBF24', '#A78BFA', '#FB923C']) };
             });
         },
-        prompt() { bSay('קוֹרְאִים אֶת הַשֵּׁם שֶׁל הַמִּפְלֶצֶת. אֵיךְ קוֹרְאִים לָהּ?'); },
+        intro: 'קוֹרְאִים אֶת הַשֵּׁם שֶׁל הַמִּפְלֶצֶת. אֵיךְ קוֹרְאִים לָהּ?',
         render(it, st) {
             st.innerHTML = `<div class="b-monster small">${monsterSvg(it.color, 110)}</div><div class="b-word">${it.w}</div>
                 <div class="b-choices b-pseudo">${it.opts.map((o, i) => `<div class="b-pseudo-opt">
