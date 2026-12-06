@@ -17,7 +17,7 @@ import { registerGameRoutes, recordActivity, STORY_SENTENCES } from './src/game.
 import { registerBeginnerRoutes, ttsWarm } from './src/beginners.js';
 import {
   GOOGLE_CLIENT_ID, DEV_LOGIN, initSecrets, loadSession, requireLogin, requireParent, requireChild,
-  verifyGoogleCredential, isEmailAllowed, upsertAccount, createSession, destroySession,
+  verifyGoogleCredential, isEmailAllowed, memberAccountId, parentLogin, createSession, destroySession,
   createPairCode, consumePairCode, encryptSecret, decryptSecret, rateLimit,
 } from './src/auth.js';
 
@@ -58,11 +58,11 @@ function aiCtx(req) {
 // ---------------------------------------------------------------------------
 app.post('/api/auth/google', rateLimit(20, 10 * 60 * 1000), wrap(async (req, res) => {
   const profile = await verifyGoogleCredential(String(req.body?.credential || ''));
-  if (!isEmailAllowed(profile.email)) {
+  // מייל שהוזמן כהורה נוסף מותר גם אם הוא לא ברשימה הכללית
+  if (!isEmailAllowed(profile.email) && !(await memberAccountId(profile.email))) {
     return res.status(403).json({ error: `החשבון ${profile.email} לא מאושר. בקשו מבעלי המערכת להוסיף אותו.`, code: 'not_allowed' });
   }
-  const account = await upsertAccount(profile);
-  await createSession(req, res, { accountId: account.id, role: 'parent', label: String(req.get('user-agent') || '').slice(0, 120) });
+  await parentLogin(req, res, profile, String(req.get('user-agent') || '').slice(0, 120));
   res.json({ ok: true });
 }));
 
@@ -70,8 +70,7 @@ app.post('/api/auth/google', rateLimit(20, 10 * 60 * 1000), wrap(async (req, res
 app.post('/api/auth/dev', wrap(async (req, res) => {
   if (!DEV_LOGIN) return res.status(404).json({ error: 'not found' });
   const email = String(req.body?.email || 'parent@example.test').toLowerCase();
-  const account = await upsertAccount({ sub: null, email, name: email.split('@')[0], picture: null });
-  await createSession(req, res, { accountId: account.id, role: 'parent', label: 'dev' });
+  await parentLogin(req, res, { sub: null, email, name: email.split('@')[0], picture: null }, 'dev');
   res.json({ ok: true });
 }));
 
@@ -96,7 +95,7 @@ app.get('/api/me', requireLogin, wrap(async (req, res) => {
     : [];
   res.json({
     role,
-    account: { email: account.email, name: account.name, picture: account.picture },
+    account: { email: req.auth.email || account.email, owner: account.email, name: account.name, picture: account.picture },
     child: child && {
       id: child.id, name: child.name, gender: child.gender, avatar: child.avatar,
       track: (await query(`SELECT meta->>'track' AS track FROM children WHERE id = $1`, [child.id])).rows[0]?.track || 'advanced',
@@ -162,7 +161,7 @@ app.post('/api/children/:id/pair', requireParent, wrap(async (req, res) => {
 
 app.get('/api/devices', requireParent, wrap(async (req, res) => {
   const { rows } = await query(
-    `SELECT s.id, s.role, s.label, s.created_at, s.last_seen, c.name AS child_name
+    `SELECT s.id, s.role, s.label, s.created_at, s.last_seen, s.member_email, c.name AS child_name
      FROM sessions s LEFT JOIN children c ON c.id = s.child_id
      WHERE s.account_id = $1 AND s.expires_at > now() ORDER BY s.last_seen DESC`,
     [req.auth.account.id],
@@ -172,6 +171,39 @@ app.get('/api/devices', requireParent, wrap(async (req, res) => {
 
 app.delete('/api/devices/:id', requireParent, wrap(async (req, res) => {
   await query(`DELETE FROM sessions WHERE id = $1 AND account_id = $2`, [parseInt(req.params.id, 10), req.auth.account.id]);
+  res.json({ ok: true });
+}));
+
+// ---- הורים נוספים במשפחה ----
+app.get('/api/family/parents', requireParent, wrap(async (req, res) => {
+  const { rows } = await query(`SELECT email, created_at FROM account_members WHERE account_id = $1 ORDER BY created_at`, [req.auth.account.id]);
+  res.json({ owner: req.auth.account.email, me: req.auth.email, members: rows });
+}));
+
+app.post('/api/family/parents', requireParent, wrap(async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return res.status(400).json({ error: 'המייל לא נראה תקין' });
+  const accId = req.auth.account.id;
+  if (email === req.auth.account.email) return res.status(400).json({ error: 'זה המייל של בעל החשבון – הוא כבר הורה במשפחה' });
+  const other = await memberAccountId(email);
+  if (other === accId) return res.status(400).json({ error: 'המייל הזה כבר ברשימה' });
+  if (other) return res.status(400).json({ error: 'המייל הזה כבר שייך למשפחה אחרת' });
+  const own = await query(
+    `SELECT a.id, (SELECT count(*)::int FROM children c WHERE c.account_id = a.id) AS kids FROM accounts a WHERE a.email = $1`, [email]);
+  if (own.rows[0]?.kids > 0) return res.status(400).json({ error: 'למייל הזה כבר יש משפחה משלו עם ילדים, ולכן אי אפשר לצרף אותו' });
+  const count = await query(`SELECT count(*)::int AS n FROM account_members WHERE account_id = $1`, [accId]);
+  if (count.rows[0].n >= 5) return res.status(400).json({ error: 'אפשר עד 5 הורים נוספים' });
+  await query(`INSERT INTO account_members (email, account_id, added_by) VALUES ($1, $2, $3)`, [email, accId, req.auth.email]);
+  // אם המייל כבר נכנס בעבר למשפחה ריקה משלו – מנתקים את החיבורים הישנים כדי שייכנס מחדש למשפחה הזו
+  if (own.rows[0]) await query(`DELETE FROM sessions WHERE account_id = $1 AND member_email IS NULL`, [own.rows[0].id]);
+  res.json({ ok: true });
+}));
+
+app.delete('/api/family/parents/:email', requireParent, wrap(async (req, res) => {
+  const email = String(req.params.email || '').toLowerCase();
+  if (email === req.auth.email) return res.status(400).json({ error: 'אי אפשר להסיר את עצמך' });
+  await query(`DELETE FROM account_members WHERE email = $1 AND account_id = $2`, [email, req.auth.account.id]);
+  await query(`DELETE FROM sessions WHERE member_email = $1 AND account_id = $2`, [email, req.auth.account.id]);
   res.json({ ok: true });
 }));
 

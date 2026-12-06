@@ -235,6 +235,14 @@ async function migrate() {
       result JSONB,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     )`,
+    // הורים נוספים באותה משפחה (למשל בן/בת זוג): נכנסים עם Google למשפחה הקיימת
+    `CREATE TABLE IF NOT EXISTS account_members (
+      email TEXT PRIMARY KEY,
+      account_id INT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      added_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`,
+    `ALTER TABLE sessions ADD COLUMN IF NOT EXISTS member_email TEXT`,
   ];
   for (const s of statements) await query(s);
 }

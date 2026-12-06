@@ -165,6 +165,17 @@
             <div id="devices"></div>
         </div>
 
+        <div class="card">
+            <h2>👨‍👩‍👧 הורים במשפחה</h2>
+            <div class="muted" style="margin-bottom:8px;">מוסיפים כאן את המייל של בן/בת הזוג (חשבון Google). אחרי שנכנסים עם המייל הזה, רואים את אותם ילדים ויכולים לנהל אותם.</div>
+            <div id="family-parents"></div>
+            <div class="row" style="margin-top:8px;">
+                <input id="family-email" type="email" dir="ltr" autocomplete="off" placeholder="name@gmail.com" />
+                <button class="btn-primary" onclick="addParent(this)">➕ הוספת הורה</button>
+            </div>
+            <div id="family-msg" class="result-line"></div>
+        </div>
+
         <!-- Gemini -->
         <div class="card">
             <h2>✨ חיבור Gemini (לא חובה)</h2>
@@ -274,6 +285,7 @@
         renderProgress();
         renderBank();
         loadDevices();
+        loadParents();
         loadWeekly();
         loadBeginner();
         loadRewards();
@@ -464,10 +476,50 @@
         const { devices } = await api('/api/devices');
         document.getElementById('devices').innerHTML = devices.length ? devices.map(d => `
             <div class="device">
-                <span>${d.role === 'child' ? `🧒 הטלפון של ${esc(d.child_name || '')}` : '👨‍👩‍👦 מכשיר הורה'}${d.current ? ' (המכשיר הזה)' : ''}
+                <span>${d.role === 'child' ? `🧒 הטלפון של ${esc(d.child_name || '')}` : '👨‍👩‍👦 מכשיר הורה' + (d.member_email ? ` (${esc(d.member_email)})` : '')}${d.current ? ' (המכשיר הזה)' : ''}
                     <span class="muted">• נראה ${ago(d.last_seen)}</span></span>
                 ${d.current ? '' : `<button class="btn-danger btn-sm" onclick="removeDevice(${d.id})">ניתוק</button>`}
             </div>`).join('') : '<div class="muted">אין מכשירים מחוברים</div>';
+    }
+
+    // ---------------- הורים במשפחה ----------------
+    async function loadParents() {
+        const r = await api('/api/family/parents');
+        const row = (email, tag, removable) => `
+            <div class="device">
+                <span dir="ltr" style="unicode-bidi:plaintext;">${esc(email)}</span>
+                <span class="row" style="flex-wrap:nowrap;"><span class="muted">${tag}</span>
+                ${removable ? `<button class="btn-danger btn-sm" data-email="${esc(email)}" onclick="removeParent(this.dataset.email)">הסרה</button>` : ''}</span>
+            </div>`;
+        document.getElementById('family-parents').innerHTML =
+            row(r.owner, r.owner === r.me ? 'בעל החשבון (את/ה)' : 'בעל החשבון', false) +
+            r.members.map(m => row(m.email, m.email === r.me ? 'הורה נוסף (את/ה)' : 'הורה נוסף', m.email !== r.me)).join('');
+    }
+
+    async function addParent(btn) {
+        const input = document.getElementById('family-email');
+        const msg = document.getElementById('family-msg');
+        const email = input.value.trim();
+        if (!email) return;
+        btn.disabled = true;
+        try {
+            await api('/api/family/parents', { email });
+            input.value = '';
+            msg.innerHTML = `<span class="ok">✅ נוסף! עכשיו ${esc(email)} יכול/ה להיכנס לאתר עם Google ולראות את הילדים.</span>`;
+            loadParents();
+        } catch (e) {
+            msg.innerHTML = `<span class="warn">⚠️ ${esc(e.message)}</span>`;
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    async function removeParent(email) {
+        if (!confirm(`להסיר את ${email} מהמשפחה? הוא/היא יתנתק/תתנתק מכל המכשירים ולא יראה/תראה יותר את הילדים.`)) return;
+        await api(`/api/family/parents/${encodeURIComponent(email)}`, null, 'DELETE');
+        document.getElementById('family-msg').innerHTML = '';
+        loadParents();
+        loadDevices();
     }
 
     async function removeDevice(id) {

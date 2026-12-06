@@ -88,13 +88,13 @@ export function clearCookie(res) {
   res.append('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
 }
 
-export async function createSession(req, res, { accountId, childId = null, role, label = null }) {
+export async function createSession(req, res, { accountId, childId = null, role, label = null, memberEmail = null }) {
   const token = crypto.randomBytes(32).toString('base64url');
   const days = role === 'child' ? CHILD_DAYS : PARENT_DAYS;
   await query(
-    `INSERT INTO sessions (token_hash, account_id, child_id, role, label, expires_at)
-     VALUES ($1, $2, $3, $4, $5, now() + ($6 || ' days')::interval)`,
-    [sha(token), accountId, childId, role, label, String(days)],
+    `INSERT INTO sessions (token_hash, account_id, child_id, role, label, expires_at, member_email)
+     VALUES ($1, $2, $3, $4, $5, now() + ($6 || ' days')::interval, $7)`,
+    [sha(token), accountId, childId, role, label, String(days), memberEmail],
   );
   setCookie(req, res, token, days);
 }
@@ -111,7 +111,7 @@ export async function loadSession(req, _res, next) {
     const token = parseCookies(req.get('cookie'))[COOKIE];
     if (token) {
       const { rows } = await query(
-        `SELECT s.id AS session_id, s.role, s.child_id, a.id AS account_id, a.email, a.name, a.picture,
+        `SELECT s.id AS session_id, s.role, s.child_id, s.member_email, a.id AS account_id, a.email, a.name, a.picture,
                 a.gemini_key_enc, a.gemini_key_hint
          FROM sessions s JOIN accounts a ON a.id = s.account_id
          WHERE s.token_hash = $1 AND s.expires_at > now()`,
@@ -127,6 +127,7 @@ export async function loadSession(req, _res, next) {
         req.auth = {
           sessionId: s.session_id,
           role: s.role,
+          email: s.member_email || s.email, // מי נכנס בפועל (הורה נוסף או בעל החשבון)
           account: { id: s.account_id, email: s.email, name: s.name, picture: s.picture, geminiKeyEnc: s.gemini_key_enc, geminiKeyHint: s.gemini_key_hint },
           child,
         };
@@ -178,6 +179,19 @@ export async function upsertAccount({ sub, email, name, picture }) {
     [sub, email, name, picture],
   );
   return rows[0];
+}
+
+/** אם המייל הוזמן כהורה נוסף למשפחה – מחזיר את מספר המשפחה */
+export async function memberAccountId(email) {
+  const { rows } = await query(`SELECT account_id FROM account_members WHERE email = $1`, [String(email || '').toLowerCase()]);
+  return rows[0]?.account_id || null;
+}
+
+/** כניסת הורה: הורה שהוזמן נכנס למשפחה שהזמינה אותו, אחרת למשפחה של עצמו */
+export async function parentLogin(req, res, profile, label) {
+  const memberOf = await memberAccountId(profile.email);
+  const accountId = memberOf || (await upsertAccount(profile)).id;
+  await createSession(req, res, { accountId, role: 'parent', label, memberEmail: memberOf ? profile.email : null });
 }
 
 // ---------------------------------------------------------------------------
